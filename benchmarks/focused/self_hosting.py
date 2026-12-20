@@ -1,21 +1,21 @@
 """Run the same AOT parser with allocation and token storage variants."""
 from pathlib import Path
-from shutil import copytree
 from statistics import median
 from subprocess import run, check_output
 from tempfile import TemporaryDirectory
 import sys
 
+from .parser_fixture import copy_parser
 from . import FIXTURES, RELEASE, ROOT, split_build
 
 source = ROOT / "examples/compiler-mini/self/src"
 with TemporaryDirectory() as tmp:
     root = Path(tmp).resolve()
-    copytree(source, root, dirs_exist_ok=True)
+    copy_parser(source, root)
     (root/"clock-ffi.nx").write_text("extern function nx_bench_start(): void;\nextern function nx_bench_int(n: int): void;\n")
-    lexer = (source/"lexer.nx").read_text()
-    token = (source/"token.nx").read_text()
-    main = (source/"main.nx").read_text()
+    lexer = (root/"lexer.nx").read_text()
+    token = (root/"token.nx").read_text()
+    main = (root/"main.nx").read_text()
     main = "import { nx_bench_start, nx_bench_int } from './clock-ffi.nx';\n" + main[:main.index("  showTokenKind")] + """
   @UseInterceptor(Errors)
   run() {

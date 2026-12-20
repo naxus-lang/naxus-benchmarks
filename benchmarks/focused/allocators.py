@@ -1,12 +1,13 @@
 """Compare List storage policies on identical inputs. Instrument only separate runs."""
 from pathlib import Path
-from shutil import copytree, copyfile
+from shutil import copyfile
 from statistics import median
 from subprocess import run, check_output
 from tempfile import TemporaryDirectory
 import sys
 from time import perf_counter_ns
 
+from .parser_fixture import copy_parser
 from . import FIXTURES, RELEASE, ROOT, split_build
 
 baseline = sys.argv[sys.argv.index("--baseline")+1] if "--baseline" in sys.argv else None
@@ -14,7 +15,7 @@ baseline = sys.argv[sys.argv.index("--baseline")+1] if "--baseline" in sys.argv 
 source = ROOT / "examples/compiler-mini/self/src"
 with TemporaryDirectory() as tmp:
     root = Path(tmp).resolve()
-    copytree(source, root, dirs_exist_ok=True)
+    copy_parser(source, root)
     copyfile(ROOT / "examples/cqrs-strict/article.nx", root/"article.nx")
     (root/"clock-ffi.nx").write_text("extern function nx_bench_start(): void;\nextern function nx_bench_int(n: int): void;\n")
     clock = root/"clock.c"
@@ -31,7 +32,7 @@ with TemporaryDirectory() as tmp:
         .replace("    let nodes = new List<Node> {};", "").replace("    return nodes;", ""))
     (root/"input.nx").write_text("class X {" + "".join(f"f{i}(a:int){{let y = a * 2 + 3;return y;}}" for i in range(100)) + "}")
     imports = "import { nx_bench_start, nx_bench_int } from './clock-ffi.nx';\n"
-    self_app = (source/"main.nx").read_text().split("  showTokenKind")[0]
+    self_app = (root/"main.nx").read_text().split("  showTokenKind")[0]
     self_app = "import { Node } from './node.nx';\nimport { Token } from './token.nx';\n"+self_app
     runtime = [ROOT / f"runtime/naxus_{n}.c" for n in ("rt","list","map","memory","io","json")]
     main, ir = root/"main.nx", root/"app.ll"
