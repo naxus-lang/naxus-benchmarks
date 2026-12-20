@@ -1,0 +1,7 @@
+/out/
+__pycache__/
+*.py[cod]
+node_modules/
+target/
+.DS_Store
+mise.local.toml
