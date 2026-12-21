@@ -56,12 +56,16 @@ mise run perf-compiler -- --sdk rust="$rust" --sdk stage1="$stage1" --sdk self="
 mise run perf-compiler -- --sdk rust="$rust" --sdk self="$self" \
   --cases compiler --front-only --runs 3 --out "$front_report"
 mise run perf-compiler -- --sdk rust="$rust" --sdk self="$self" \
+  --cases compiler --front-only --phases --runs 24 --warmups 2 --out "$phase_report"
+mise run perf-compiler -- --sdk rust="$rust" --sdk self="$self" \
   --cases compiler --runs 6 --warmups 1 --out "$self_report"
 ```
 
 - `compiler` ではプロジェクト名を `naxus` に固定します。`cases.compiler.products` には予熱を除く各試行の IR、ビルドした場合は実行ファイル、無変更再ビルドを指定した場合はその生成物の SHA-256 が SDK 別に入ります。計測区間外で読み取り、配列の順は `samples` と同じです。同じソース・設定で自己ビルドが再現したかは、その版の `executable_sha256` と `drivers` の `binary_sha256` を照合できます。Rust 版から最初に生成する実行ファイルは Rust 版自身と異なります。
 - 既定は Release です。`--profile debug` も選べます。SDK の順番を回し、全員が一度先頭になったら順序を反転します。既定の予熱は各 2 回です。実測回数は SDK 数の倍数を推奨します。
 - 各回、新しいプロジェクトで `check`、`compile` による IR 出力、`build`、生成物の初回実行（`run`）と同一ファイルの 2 回目（`warm`）を個別に計測します。`build` は解析からリンクまでを含みます。各欄は独立した CLI 呼び出しなので足し合わせません。`--repeat-build` で無変更時の再ビルドと再実行も記録します。`--front-only` は IR 出力までです。
+- `--phases` を指定すると、通常の計測に加えて新しいプロセスで `compile --timings` を実行します。計測の有無で IR が変化した場合や、必要な時間が記録されていない場合は失敗します。両方の SDK が工程別の時間を出力する必要があります。
+- `phase_load_ms` は読み込み、`phase_check_ms` は各実装の意味検査、`phase_emit_ms` はメモリ上での LLVM IR 生成です。Rust 版の `phase_resolve_ms` は名前解決です。`phase_analysis_ms` は各試行で Rust 版の名前解決と意味検査を合算し、自己ビルド版では意味検査の値を使います。解析工程の境界は実装間で異なります。IR の書き出し、LLVM の最適化とリンクは `phase_emit_ms` に含みません。
 - 小さな例に加え、`compute` は整数演算を 33,554,753 回繰り返し、`rows` は 524,288 行をリストに追加して合計します。`fan32`、`fan128`、`balanced32`、`balanced128`、`balanced512` の数字はエントリを除く依存ファイル数です。`balanced` は加算式を左右に分割し、512 件でも式の入れ子の上限を超えないようにします。`compiler` は同じ Naxus 製コンパイラのソースを入力とし、生成物には `--version` を渡します。終了コード・標準出力・標準エラーが一致しない場合は失敗します。生成ケースは期待値も検証します。
 - JSON の `samples` は予熱を除く各回の実時間、ユーザー・システム CPU 時間（ms）、最大 RSS、IR と実行ファイルのサイズ（バイト）です。`medians` は中央値、`maxima` は最大 RSS の全試行中の最大値です。実行時間はプロセスの起動と終了を含みます。最大 RSS は各コマンドを `wait4` で回収した値で、子孫のピークが反映される場合があります。複数プロセスの同時使用量の合計は示しません。
 

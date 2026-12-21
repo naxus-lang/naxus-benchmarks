@@ -11,7 +11,7 @@ from unittest.mock import patch
 from async_languages import CASES, LANGUAGES, parse, render, workload
 from adapter import COMPILER, OUTPUT, HERE, digest, fingerprint, inputs, prebuilt
 from measure import paired
-from compiler import measure, order, prepare, sample
+from compiler import measure, order, phase_times, prepare, sample
 from http_languages import paired_summary, target_summary
 from programs import EXT, expected, filename, generate, source
 from languages import ALL, STANDARD, FORMATS, commands, display, selection, verify
@@ -23,6 +23,44 @@ from report import compare, markdown, verdict
 
 
 class Regression(unittest.TestCase):
+    def test_compiler_phases(self):
+        rust = b"timing load 710 us\ntiming resolve 500 us\ntiming check 2000 us\ntiming emit 901 us"
+        nx = b"timing load ns 0\ntiming check ns 2500000\ntiming emit ns 901000\nelapsed ns 8830000"
+        self.assertEqual(phase_times(b"", rust), {
+            "phase_load_ms": 0.71, "phase_resolve_ms": 0.5, "phase_check_ms": 2.0,
+            "phase_analysis_ms": 2.5, "phase_emit_ms": 0.901})
+        self.assertEqual(phase_times(nx, b""), {
+            "phase_load_ms": 0, "phase_check_ms": 2.5, "phase_analysis_ms": 2.5,
+            "phase_emit_ms": 0.901})
+        with self.assertRaises(ValueError):
+            phase_times(b"IR cache hit\nelapsed ns 500", b"")
+        with self.assertRaises(ValueError):
+            phase_times(nx, nx)
+        with self.assertRaises(ValueError):
+            phase_times(b"", rust.replace(b"timing resolve 500 us", b""))
+        with self.assertRaises(ValueError):
+            phase_times(nx, b"timing resolve 500 us")
+
+    def test_compiler_instrumentation_checks_ir(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "src"
+            source.mkdir()
+            driver = SimpleNamespace(binary=root / "bin/naxus", env={})
+            args = SimpleNamespace(profile="release", front_only=True, phases=True, timeout=15)
+            calls = []
+
+            def fake(command, work, env, limit):
+                calls.append(command[1])
+                if command[1] == "compile":
+                    command[-1].write_bytes(b"altered" if "--timings" in command else b"normal")
+                return {"ms": 1}, (0, b"", b"")
+
+            with patch("compiler.measure", fake):
+                with self.assertRaisesRegex(RuntimeError, "changed IR"):
+                    sample(driver, root / "work", source, "compiler", args, {}, None)
+            self.assertEqual(calls, ["check", "compile", "compile"])
+
     def test_compiler_order_balances_first_and_last(self):
         labels = ["rust", "stage1", "self"]
         series = [order(labels, i) for i in range(6)]
@@ -60,7 +98,7 @@ class Regression(unittest.TestCase):
             source = root / "input"
             source.mkdir()
             driver = SimpleNamespace(binary=root / "bin/naxus", env={})
-            args = SimpleNamespace(profile="release", front_only=False, repeat_build=True, timeout=15)
+            args = SimpleNamespace(profile="release", front_only=False, phases=False, repeat_build=True, timeout=15)
             expected = {}
 
             def fake(command, work, env, limit):
@@ -87,7 +125,7 @@ class Regression(unittest.TestCase):
             source = root / "src"
             source.mkdir()
             driver = SimpleNamespace(binary=root / "bin/naxus", env={})
-            args = SimpleNamespace(profile="release", front_only=False, repeat_build=True, timeout=15)
+            args = SimpleNamespace(profile="release", front_only=False, phases=False, repeat_build=True, timeout=15)
             work = root / "project"
             exe = work / "out/release/naxus"
             products = {}

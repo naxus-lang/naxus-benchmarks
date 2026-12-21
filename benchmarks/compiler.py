@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import signal
 from statistics import median
@@ -108,6 +109,34 @@ def order(labels, index):
     return cycle if (index // len(labels)) % 2 == 0 else cycle[::-1]
 
 
+def phase_times(stdout, stderr):
+    """Parse one serial compile. Stage 0 reports resolve separately."""
+    phases = {}
+    stage0 = None
+    for line in (stdout.splitlines() + stderr.splitlines()):
+        rust = re.fullmatch(rb"timing (load|resolve|check|emit) ([0-9]+) us", line)
+        naxus = re.fullmatch(rb"timing (load|check|emit) ns ([0-9]+)", line)
+        match = rust or naxus
+        if not match:
+            continue
+        if stage0 is not None and stage0 != bool(rust):
+            raise ValueError("mixed compiler timing formats")
+        stage0 = bool(rust)
+        name = match[1].decode()
+        if name in phases:
+            raise ValueError(f"duplicate timing for {name}")
+        phases[name] = int(match[2]) / (1000 if rust else 1_000_000)
+    required = {"load", "check", "emit"}
+    if stage0:
+        required.add("resolve")
+    if not required <= phases.keys():
+        raise ValueError(f"missing compiler phases, got {sorted(phases)}")
+    # Compute per sample before aggregating. Keep check alone for the
+    # stricter comparison against the Rust checker excluding resolution.
+    phases["analysis"] = phases.get("resolve", 0) + phases["check"]
+    return {"phase_" + k + "_ms": v for k, v in phases.items()}
+
+
 def sample(driver, folder, source, name, args, expected, answer, products=None):
     folder.mkdir()
     shutil.copytree(source, folder / "src")
@@ -128,6 +157,15 @@ def sample(driver, folder, source, name, args, expected, answer, products=None):
     run("check", [driver.binary, "check", entry])
     run("compile", [driver.binary, "compile", entry, "-o", ir])
     metrics["ir_bytes"] = ir.stat().st_size
+    if args.phases:
+        # Keep the CLI timings above free of instrumentation.
+        timed = folder / "timed.ll"
+        _, (status, stdout, stderr) = measure(
+            [driver.binary, "compile", entry, "--timings", "-o", timed],
+            folder, driver.env, args.timeout)
+        if status or digest(timed) != digest(ir):
+            raise RuntimeError(f"{name}: instrumented compile failed or changed IR: {stderr!r}")
+        metrics.update(phase_times(stdout, stderr))
     if not args.front_only:
         build = [driver.binary, "build"] + (["--release"] if args.profile == "release" else [])
         program = [exe] + (["--version"] if name == "compiler" else [])
@@ -164,6 +202,8 @@ def main():
     parser.add_argument("--profile", choices=["debug", "release"], default="release")
     parser.add_argument("--front-only", action="store_true")
     parser.add_argument("--repeat-build", action="store_true")
+    parser.add_argument("--phases", action="store_true",
+                        help="measure compile --timings separately and compare its IR with compile")
     parser.add_argument("--warmups", type=int, default=2)
     parser.add_argument("--runs", type=int, default=9)
     parser.add_argument("--timeout", type=int, default=600)
@@ -183,7 +223,7 @@ def main():
         driver.info["binary_bytes"] = driver.binary.stat().st_size
         drivers[label] = driver
     report = {"platform": platform.platform(), "drivers": {k: d.info for k, d in drivers.items()},
-              "profile": args.profile, "front_only": args.front_only, "repeat_build": args.repeat_build,
+              "profile": args.profile, "front_only": args.front_only, "phases": args.phases, "repeat_build": args.repeat_build,
               "runs": args.runs, "warmups": args.warmups, "cases": {}}
     with tempfile.TemporaryDirectory(prefix="naxus-compiler-") as tmp:
         root = Path(tmp).resolve()
