@@ -108,7 +108,7 @@ def main():
     args = parser.parse_args()
     server = args.server.resolve(strict=True)
     compiler = args.compiler.resolve(strict=True)
-    if (server.parents[1] / "lib/naxus-editor-v1").exists():
+    if any((server.parents[1] / f"lib/naxus-editor-{v}").exists() for v in ("v1", "v2")):
         parser.error("a bundled server always selects its own compiler")
     if args.dependencies <= 0 or args.runs <= 0:
         parser.error("use positive counts")

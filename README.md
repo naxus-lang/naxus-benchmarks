@@ -64,10 +64,10 @@ mise run perf-compiler -- --sdk rust="$rust" --sdk self="$self" \
 
 ### エディタの応答時間
 
-`perf-editor` では SDK の外にある同じ LSP サーバーを使い、Rust の解析器と開発 SDK の Naxus 解析器で定義移動を比較します。同梱サーバーは同梱 CLI を優先するため、この比較には使用できません。
+`perf-editor` では SDK の外にある同じ LSP サーバーを使い、Rust の解析器と開発 SDK の Naxus 解析器で定義移動を比較します。同梱サーバーは SDK が指定した解析器を優先するため、この比較には使用できません。新しい開発 SDK では第 2 引数に専用解析器を指定します。通常 CLI で測る場合は `$sdk/bin/naxus` を指定します。
 
 ```sh
-mise run perf-editor -- ../naxus-lsp/target/release/naxus-lsp "$sdk/bin/naxus" "$editor_report"
+mise run perf-editor -- ../naxus-lsp/target/release/naxus-lsp "$sdk/bin/naxus-editor" "$editor_report"
 ```
 
 既定では 32 ファイルを import するプロジェクトを作り、初回診断の後、定義移動を 2 回予熱し、同じ要求を 15 回測定します。移動先を毎回検査します。`--dependencies` と `--runs` で件数を変更できます。未作成の JSON ファイルに各測定値、中央値、実行ファイルの SHA-256、OS の `wait4` が返す `ru_maxrss` を保存します。このピーク値からサーバーと子プロセスの同時使用量の合計は求められません。
