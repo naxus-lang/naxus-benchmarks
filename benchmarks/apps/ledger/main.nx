@@ -1,0 +1,17 @@
+import { Posting } from './posting.nx';
+
+class App {
+  run() {
+    let journal = new List<Posting> {};
+    for (let i = 0; i < 240000; i = i + 1) {
+      journal.add(new Posting { account: i % 7, debit: i % 129, credit: i % 103 });
+    }
+    let balance = 0;
+    for (let n = 0; n < journal.length(); n = n + 1) {
+      let entry = journal[n];
+      if (entry.account == 2) { balance = balance + entry.debit - entry.credit; }
+    }
+    console.log(balance);
+    return 0.0;
+  }
+}

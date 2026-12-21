@@ -1,0 +1,17 @@
+class App {
+  async price(units: int): Future<int> {
+    let amount = units * 105;
+    await Task.yield();
+    return amount;
+  }
+
+  async run() {
+    let total = 0;
+    for (let i = 0; i < 4000; i = i + 1) {
+      let [a, b] = await Task.all([this.price(i), this.price(i + 1)]);
+      total = total + a + b;
+    }
+    console.log(total);
+    return 0.0;
+  }
+}

@@ -1,0 +1,15 @@
+class App {
+  run() {
+    let samples = new List<int> {};
+    for (let i = 0; i < 250000; i = i + 1) { samples.add((i * 61) % 997); }
+    let scaled = new List<int> {};
+    for (let i = 0; i < samples.length(); i = i + 1) {
+      let reading = samples[i];
+      if (reading > 900) { scaled.add(reading * 5); }
+    }
+    let total = 0;
+    for (let n = 0; n < scaled.length(); n = n + 1) { total = total + scaled[n]; }
+    console.log(total);
+    return 0.0;
+  }
+}

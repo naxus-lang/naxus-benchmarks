@@ -1,0 +1,17 @@
+class App {
+  run() {
+    let window = new Array<int, 64> {};
+    let sum = 0;
+    let peak = 0;
+    for (let i = 0; i < 6000000; i = i + 1) {
+      let slot = i % 64;
+      let reading = (i * 71 + i / 101) % 1000;
+      sum = sum - window[slot] + reading;
+      window[slot] = reading;
+      if (sum > peak) { peak = sum; }
+    }
+    console.log(peak);
+    console.log(sum);
+    return 0.0;
+  }
+}

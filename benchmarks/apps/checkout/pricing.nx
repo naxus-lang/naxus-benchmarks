@@ -1,0 +1,7 @@
+class Pricing {
+  amount(price: int, quantity: int): int {
+    let gross = price * quantity;
+    if (quantity >= 8) { gross = gross * 9 / 10; }
+    return gross + gross / 10;
+  }
+}

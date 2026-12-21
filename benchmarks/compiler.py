@@ -18,12 +18,17 @@ from sdk import Driver
 from stress_inputs import graph, graph_answer
 
 
-EXAMPLES = ("bench", "numeric", "strings", "arrays", "json-list", "layout",
-            "generics", "map", "async", "threads", "reactive-window", "allocators")
+HERE = Path(__file__).resolve().parent
+ANSWERS = json.loads((HERE / "answers.json").read_text())
+APPS = tuple(name for name in ANSWERS if (HERE / "apps" / name / "main.nx").is_file())
+EXAMPLES = tuple(name for name in ANSWERS if name not in APPS + ("compute", "rows"))
 GENERATED = ("compute", "rows", "fan32", "fan128", "balanced32", "balanced128", "balanced512")
 
 
 def prepare(repo, name, source):
+    if name in APPS:
+        shutil.copytree(HERE / "apps" / name, source)
+        return None
     if name in EXAMPLES or name == "compiler":
         folder = repo / ("naxus-compiler/src" if name == "compiler" else f"examples/{name}")
         shutil.copytree(folder, source)
@@ -34,6 +39,8 @@ def prepare(repo, name, source):
         count = int(name[len("balanced" if balanced else "fan"):])
         graph(source, "naxus", count, "fan", balanced=balanced)
         return graph_answer(count, "fan", "clean")
+    if name not in ("compute", "rows"):
+        raise ValueError(f"unknown input: {name}")
     if name == "compute":
         # 512 full periods plus 321 steps, so the result does not depend on timing.
         (source / "main.nx").write_text("""class App {
@@ -66,6 +73,12 @@ class App {
 }
 """)
     return str(524288 * 524287 // 2)
+
+
+def verify_app(name, outcome):
+    status, output = ANSWERS[name]
+    if outcome != (status, output.encode(), b""):
+        raise RuntimeError(f"{name}: expected exit {status}, output {output!r} and no stderr, got {outcome!r}")
 
 
 def timeout(*_):
@@ -172,6 +185,8 @@ def sample(driver, folder, source, name, args, expected, answer, products=None):
         run("build", build)
         metrics["executable_bytes"] = exe.stat().st_size
         outcome = run("run", program)
+        if name in ANSWERS:
+            verify_app(name, outcome)
         if answer is not None and outcome != (0, (answer + "\n").encode(), b""):
             raise RuntimeError(f"{name}: expected {answer!r}, got {outcome!r}")
         if outcome != expected.setdefault("result", outcome):
@@ -197,7 +212,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--sdk", action="append", required=True, metavar="LABEL=PATH")
     parser.add_argument("--compiler", type=Path, default=COMPILER)
-    parser.add_argument("--cases", nargs="+", choices=EXAMPLES + GENERATED + ("compiler",),
+    parser.add_argument("--cases", nargs="+", choices=EXAMPLES + APPS + GENERATED + ("compiler",),
                         default=["bench", "numeric", "json-list", "compute", "rows", "fan32", "fan128"])
     parser.add_argument("--profile", choices=["debug", "release"], default="release")
     parser.add_argument("--front-only", action="store_true")

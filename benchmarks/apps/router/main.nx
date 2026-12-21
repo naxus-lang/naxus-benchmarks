@@ -1,0 +1,13 @@
+class App {
+  run() {
+    let path = "/api/orders/2026/12/history";
+    let matched = 0;
+    for (let i = 0; i < 400000; i = i + 1) {
+      if (path.startsWith("/api/orders/")) {
+        if (path.endsWith("/history")) { matched = matched + 1; }
+      }
+    }
+    console.log(matched);
+    return 0.0;
+  }
+}

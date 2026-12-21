@@ -1,0 +1,13 @@
+class App {
+  run() {
+    let message = "WARN 東京 発送済み /orders/201 日付変更";
+    let count = 0;
+    for (let i = 0; i < 30000; i = i + 1) {
+      for (let pos = 0; pos < message.length(); pos = pos + 1) {
+        if (message.codePointAt(pos) > 127) { count = count + 1; }
+      }
+    }
+    console.log(count);
+    return 0.0;
+  }
+}

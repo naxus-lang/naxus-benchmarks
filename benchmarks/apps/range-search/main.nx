@@ -1,0 +1,20 @@
+class App {
+  run() {
+    let timestamps = new List<int> {};
+    for (let i = 0; i < 32768; i = i + 1) { timestamps.add(13 * i); }
+    let total = 0;
+    for (let q = 0; q < 100000; q = q + 1) {
+      let target = (q * 97) % 430000;
+      let low = 0;
+      let high = timestamps.length();
+      for (; low < high;) {
+        let mid = (high + low) / 2;
+        if (timestamps[mid] < target) { low = mid + 1; }
+        else { high = mid; }
+      }
+      total = total + low;
+    }
+    console.log(total);
+    return 0.0;
+  }
+}

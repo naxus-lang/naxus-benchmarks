@@ -1,0 +1,14 @@
+import { Pricing } from './pricing.nx';
+
+class App {
+  constructor(private pricing: Pricing) {}
+
+  run() {
+    let cents = 0;
+    for (let i = 0; i < 4000000; i = i + 1) {
+      cents = cents + this.pricing.amount(75 + i % 197, 1 + i % 12);
+    }
+    console.log(cents);
+    return 0.0;
+  }
+}

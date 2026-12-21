@@ -1,0 +1,13 @@
+class App {
+  run() {
+    let accepted = 0;
+    for (let i = 0; i < 8000000; i = i + 1) {
+      let packet = u32(i * 5003);
+      let channel = u8(packet >> 16);
+      let bytes = int(packet & u32(65535));
+      if (channel == u8(42)) { accepted = accepted + bytes; }
+    }
+    console.log(accepted);
+    return 0.0;
+  }
+}

@@ -11,7 +11,9 @@ from unittest.mock import patch
 from async_languages import CASES, LANGUAGES, parse, render, workload
 from adapter import COMPILER, OUTPUT, HERE, digest, fingerprint, inputs, prebuilt
 from measure import paired
-from compiler import measure, order, phase_times, prepare, sample
+from compiler import ANSWERS, APPS, measure, order, phase_times, prepare, sample, verify_app
+from apps import compare as compare_apps, drivers
+from app_timing import elapsed
 from http_languages import paired_summary, target_summary
 from programs import EXT, expected, filename, generate, source
 from languages import ALL, STANDARD, FORMATS, commands, display, selection, verify
@@ -20,6 +22,49 @@ from stress import cases, reference
 from stress_inputs import generics, graph, graph_answer
 from perf import validate
 from report import compare, markdown, verdict
+
+
+class GeneratedApplications(unittest.TestCase):
+    def test_fixtures_and_results(self):
+        self.assertEqual(set(APPS), {p.parent.name for p in (HERE / "apps").glob("*/main.nx")})
+        with TemporaryDirectory() as tmp:
+            for name in APPS:
+                folder = Path(tmp) / name
+                prepare(Path(tmp), name, folder)
+                self.assertTrue((folder / "main.nx").is_file())
+                self.assertIn(name, ANSWERS)
+        verify_app("bench", (8, b"", b""))
+        for wrong in [(0, b"", b""), (8, b"extra", b""), (8, b"", b"error")]:
+            with self.assertRaises(RuntimeError):
+                verify_app("bench", wrong)
+        self.assertEqual(elapsed("arrays", (0, b"7\n8\n", b"main_ns=3100\n")), 0.0031)
+        with self.assertRaises(RuntimeError):
+            elapsed("bench", (8, b"", b"error\nmain_ns=123\n"))
+        with self.assertRaises(RuntimeError):
+            elapsed("bench", (0, b"", b"main_ns=123\n"))
+
+    def test_consistent_pairs(self):
+        self.assertEqual(compare_apps([9]*5, [7]*5)["winner"], "naxus")
+        self.assertEqual(compare_apps([7]*5, [9]*5)["winner"], "rust")
+        self.assertEqual(compare_apps([7]*5, [9, 9, 9, 6, 6])["winner"], "unclear")
+        self.assertEqual(compare_apps([7]*5, [7.01]*5)["winner"], "unclear")
+        self.assertEqual(compare_apps([0.00001]*5, [0.00002]*5)["winner"], "unclear")
+        self.assertEqual(compare_apps([1], [2])["winner"], "unclear")
+        with self.assertRaises(ValueError):
+            compare_apps([1, 2], [1])
+
+    def test_reject_mismatched_sdks(self):
+        def sdk(label):
+            return SimpleNamespace(binary=label, env={}, info=dict(inputs={"lib": label}, binary_sha256=label))
+
+        with patch("apps.Driver", side_effect=[sdk("a"), sdk("b")]), patch(
+                "apps.subprocess.check_output", side_effect=["naxus 1", "naxus 2 (self-hosted)"]):
+            with self.assertRaisesRegex(ValueError, "must match"):
+                drivers(Path("a"), Path("b"))
+        with patch("apps.Driver", return_value=sdk("a")), patch(
+                "apps.subprocess.check_output", return_value="naxus 2 (self-hosted)"):
+            with self.assertRaisesRegex(ValueError, "unexpected rust"):
+                drivers(Path("a"), Path("b"))
 
 
 class Regression(unittest.TestCase):

@@ -1,0 +1,19 @@
+class App {
+  run() {
+    let stock = new List<int> {};
+    for (let i = 0; i < 4096; i = i + 1) { stock.add(100); }
+    let restocks = 0;
+    for (let order = 0; order < 1200000; order = order + 1) {
+      let sku = (order * 31 + order / 37) % 4096;
+      let remaining = stock[sku] - (order % 6 + 1);
+      if (remaining < 0) {
+        remaining = remaining + 100;
+        restocks = restocks + 1;
+      }
+      stock[sku] = remaining;
+    }
+    console.log(restocks);
+    console.log(stock[17]);
+    return 0.0;
+  }
+}

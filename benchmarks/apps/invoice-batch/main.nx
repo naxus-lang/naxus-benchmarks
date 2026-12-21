@@ -1,0 +1,16 @@
+import { Line } from './line.nx';
+
+class App {
+  run() {
+    let total = 0;
+    for (let i = 0; i < 12000; i = i + 1) {
+      let lines = Json.decode<List<Line>>('[{"name":"book","cents":780},{"name":"pen","cents":120}]');
+      if (Json.peekDecodeOk() == false) { return 1.0; }
+      for (let j = 0; j < lines.length(); j = j + 1) {
+        total = total + lines[j].cents;
+      }
+    }
+    console.log(total);
+    return 0.0;
+  }
+}

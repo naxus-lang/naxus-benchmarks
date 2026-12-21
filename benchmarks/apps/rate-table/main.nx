@@ -1,0 +1,15 @@
+class App {
+  run() {
+    let rates = new Map<string, int> {};
+    rates.set("standard", 450);
+    rates.set("priority", 730);
+    rates.set("pickup", 0);
+    let total = 0;
+    for (let i = 0; i < 750000; i = i + 1) {
+      if (i % 3 == 0) { total = total + rates["priority"]; }
+      else { total = total + rates["standard"]; }
+    }
+    console.log(total);
+    return 0.0;
+  }
+}

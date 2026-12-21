@@ -44,6 +44,27 @@ SDK パスを明示し、両方が読める同じコンパイラソースの Deb
 出力には各測定値、中央値、入力・実行ファイル・ランタイムの SHA-256 を記録します。
 新しい JSON ファイル名を指定してください。
 
+### Rust 版と Naxus 版が生成するアプリの比較
+
+macOS arm64 で、両 SDK の `bin/naxus` を使い、同じソースから Release をビルドします。
+`rust` と `self` は各 SDK のルートで、出力には未使用のファイル名を指定します。
+`--version` の自己ホスト表示、コンパイラのハッシュが異なること、`runtime`、`lib`、`packages` のハッシュが一致することを検査します。
+
+```sh
+mise run perf-apps -- --rust-sdk "$rust" --naxus-sdk "$self" --out "$report"
+mise run perf-apps -- --rust-sdk "$rust" --naxus-sdk "$self" \
+  --cases checkout inventory invoice-batch yield-queue --runs 12 --warmups 2 --out "$subset"
+```
+
+既定は [正解表](benchmarks/answers.json) の全46件です。コンパイラの既存例32件、生成入力2件、
+[業務処理などのサンプル](benchmarks/apps) 12件を含みます。各回の終了コードと標準出力を正解表と照合し、標準エラーが空であることも確認します。
+外部サーバーや DB は不要です。各ケース名は `perf-compiler --cases` でも指定できます。
+
+- `builds` には各 SDK で1回ずつ、検査、IR 生成、クリーンビルド、初回と2回目の実行、サイズとハッシュを記録します。ビルドの反復比較には `perf-compiler` を使います。
+- `process` は通常の生成物を起動してから終了するまでの時間です。各回の CPU 時間・最大 RSS も記録します。`peak_rss_bytes` は実測したプロセスの最大値です。
+- `main` は別計測です。両者の `compile` の IR を共通の SDK LLVM バックエンドで最適化レベル2のオブジェクトにし、[計時用のエントリ](benchmarks/app_timer.c) を追加してリンクします。生成した `main()` の呼び出し前後を1プロセスにつき1回計測します。プロセス起動・終了時の処理は含みません。通常のビルドとはリンク条件が異なるため、2つの時間の差を起動時間とはみなしません。
+- 各区間で SDK の実行順を交替し、既定では予熱2回後に20組を測ります。JSON には各回の値、中央値、組ごとの差（Naxus−Rust）の中央値と中央絶対偏差（MAD）を残します。判定は目安です。5組以上で8割以上が同じ方向、差の中央値の絶対値が MAD の2倍・速い側の中央値の2％・100ns のすべてを超え、各側の中央値の大小とも一致する場合に限り速い側を表示します。それ以外は `unclear` です。ごく短い処理の0は計時の分解能未満を含みます。
+
 ### コンパイラと生成物の比較
 
 `perf-compiler` には 2 組以上の SDK を渡します。各 SDK の `bin/naxus`、ランタイム、
