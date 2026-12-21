@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from async_languages import CASES, LANGUAGES, parse, render, workload
-from adapter import COMPILER, OUTPUT, HERE, fingerprint, inputs, prebuilt
+from adapter import COMPILER, OUTPUT, HERE, digest, fingerprint, inputs, prebuilt
 from measure import paired
 from compiler import measure, order, prepare, sample
 from http_languages import paired_summary, target_summary
@@ -80,6 +80,39 @@ class Regression(unittest.TestCase):
                 expected["result"] = (8, b"different", b"")
                 with self.assertRaisesRegex(RuntimeError, "different exit status"):
                     sample(driver, root / "second", source, "bench", args, expected, None)
+
+    def test_compiler_preserves_clean_and_repeat_product_hashes(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "src"
+            source.mkdir()
+            driver = SimpleNamespace(binary=root / "bin/naxus", env={})
+            args = SimpleNamespace(profile="release", front_only=False, repeat_build=True, timeout=15)
+            work = root / "project"
+            exe = work / "out/release/naxus"
+            products = {}
+
+            def fake(command, cwd, env, limit):
+                if command[0] == exe:
+                    self.assertEqual(command[1:], ["--version"])
+                elif command[1] == "compile":
+                    command[-1].write_bytes(b"ir")
+                elif command[1] == "build":
+                    exe.parent.mkdir(parents=True, exist_ok=True)
+                    exe.write_bytes(b"repeat" if exe.exists() else b"clean")
+                return {"ms": 1}, (0, b"", b"")
+
+            with patch("compiler.measure", fake):
+                sample(driver, work, source, "compiler", args, {}, None, products)
+                self.assertEqual(products["repeat_sha256"], digest(exe))
+                exe.write_bytes(b"clean")
+                self.assertEqual(products["executable_sha256"], digest(exe))
+                self.assertEqual(products["ir_sha256"], digest(work / "app.ll"))
+                args.front_only = True
+                args.repeat_build = False
+                front = {}
+                sample(driver, root / "front", source, "compiler", args, {}, None, front)
+                self.assertEqual(front, {"ir_sha256": products["ir_sha256"]})
 
     rules = json.loads((HERE / "thresholds.json").read_text())
 

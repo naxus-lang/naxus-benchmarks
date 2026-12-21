@@ -108,13 +108,14 @@ def order(labels, index):
     return cycle if (index // len(labels)) % 2 == 0 else cycle[::-1]
 
 
-def sample(driver, folder, source, name, args, expected, answer):
+def sample(driver, folder, source, name, args, expected, answer, products=None):
     folder.mkdir()
     shutil.copytree(source, folder / "src")
-    (folder / "naxus.toml").write_text('name = "probe"\nversion = "0.1.0"\nentry = "src/main.nx"\n')
+    target = "naxus" if name == "compiler" else "probe"
+    (folder / "naxus.toml").write_text(f'name = "{target}"\nversion = "0.1.0"\nentry = "src/main.nx"\n')
     entry = folder / "src/main.nx"
     ir = folder / "app.ll"
-    exe = folder / "out" / args.profile / "probe"
+    exe = folder / "out" / args.profile / target
     metrics = {}
 
     def run(phase, command):
@@ -139,11 +140,18 @@ def sample(driver, folder, source, name, args, expected, answer):
             raise RuntimeError(f"{name}: different exit status, stdout or stderr: {outcome!r}")
         if run("warm", program) != outcome:
             raise RuntimeError(f"{name}: output changed on second launch")
+        # Hash after both launches so reading the file does not warm the first run.
+        if products is not None:
+            products["executable_sha256"] = digest(exe)
         # Measure an unchanged rebuild separately from the clean native build.
         if args.repeat_build:
             run("repeat", build)
             if run("rerun", program) != outcome:
                 raise RuntimeError(f"{name}: output changed after rebuilding")
+            if products is not None:
+                products["repeat_sha256"] = digest(exe)
+    if products is not None:
+        products["ir_sha256"] = digest(ir)
     return metrics
 
 
@@ -184,15 +192,21 @@ def main():
             answer = prepare(args.compiler, name, source)
             expected = {}
             data = {label: [] for label in drivers}
+            products = {label: [] for label in drivers} if name == "compiler" else None
             for i in range(-args.warmups, args.runs):
                 for label in order(list(drivers), i):
                     work = root / "project"
-                    values = sample(drivers[label], work, source, name, args, expected, answer)
+                    hashes = {} if products is not None and i >= 0 else None
+                    values = sample(drivers[label], work, source, name, args, expected, answer, hashes)
+                    if hashes is not None:
+                        products[label].append(hashes)
                     if i >= 0:
                         data[label].append(values)
                     shutil.rmtree(work)
             case = {"inputs": {str(p.relative_to(source)): digest(p) for p in sorted(source.rglob("*.nx"))},
                     "samples": data, "medians": {}, "maxima": {}}
+            if products is not None:
+                case["products"] = products
             if expected:
                 status, stdout, stderr = expected["result"]
                 case.update(exit=status, stdout_sha256=hashlib.sha256(stdout).hexdigest(),

@@ -55,8 +55,11 @@ mise run perf-compiler -- --sdk rust="$rust" --sdk stage1="$stage1" --sdk self="
   --runs 9 --repeat-build --out "$report"
 mise run perf-compiler -- --sdk rust="$rust" --sdk self="$self" \
   --cases compiler --front-only --runs 3 --out "$front_report"
+mise run perf-compiler -- --sdk rust="$rust" --sdk self="$self" \
+  --cases compiler --runs 6 --warmups 1 --out "$self_report"
 ```
 
+- `compiler` ではプロジェクト名を `naxus` に固定します。`cases.compiler.products` には予熱を除く各試行の IR、ビルドした場合は実行ファイル、無変更再ビルドを指定した場合はその生成物の SHA-256 が SDK 別に入ります。計測区間外で読み取り、配列の順は `samples` と同じです。同じソース・設定で自己ビルドが再現したかは、その版の `executable_sha256` と `drivers` の `binary_sha256` を照合できます。Rust 版から最初に生成する実行ファイルは Rust 版自身と異なります。
 - 既定は Release です。`--profile debug` も選べます。SDK の順番を回し、全員が一度先頭になったら順序を反転します。既定の予熱は各 2 回です。実測回数は SDK 数の倍数を推奨します。
 - 各回、新しいプロジェクトで `check`、`compile` による IR 出力、`build`、生成物の初回実行（`run`）と同一ファイルの 2 回目（`warm`）を個別に計測します。`build` は解析からリンクまでを含みます。各欄は独立した CLI 呼び出しなので足し合わせません。`--repeat-build` で無変更時の再ビルドと再実行も記録します。`--front-only` は IR 出力までです。
 - 小さな例に加え、`compute` は整数演算を 33,554,753 回繰り返し、`rows` は 524,288 行をリストに追加して合計します。`fan32`、`fan128`、`balanced32`、`balanced128`、`balanced512` の数字はエントリを除く依存ファイル数です。`balanced` は加算式を左右に分割し、512 件でも式の入れ子の上限を超えないようにします。`compiler` は同じ Naxus 製コンパイラのソースを入力とし、生成物には `--version` を渡します。終了コード・標準出力・標準エラーが一致しない場合は失敗します。生成ケースは期待値も検証します。
