@@ -5,10 +5,13 @@ import sys
 from pathlib import Path
 import unittest
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from async_languages import CASES, LANGUAGES, parse, render, workload
 from adapter import COMPILER, OUTPUT, HERE, fingerprint, inputs, prebuilt
 from measure import paired
+from compiler import measure, order, prepare, sample
 from http_languages import paired_summary, target_summary
 from programs import EXT, expected, filename, generate, source
 from languages import ALL, STANDARD, FORMATS, commands, display, selection, verify
@@ -20,6 +23,64 @@ from report import compare, markdown, verdict
 
 
 class Regression(unittest.TestCase):
+    def test_compiler_order_balances_first_and_last(self):
+        labels = ["rust", "stage1", "self"]
+        series = [order(labels, i) for i in range(6)]
+        self.assertEqual(series[:3], [v[::-1] for v in series[3:]])
+        for label in labels:
+            for i in range(3):
+                self.assertEqual(sum(v[i] == label for v in series), 2)
+        self.assertEqual(labels, ["rust", "stage1", "self"])
+
+    def test_compiler_measure_isolates_children_and_output(self):
+        with TemporaryDirectory() as folder:
+            command = [sys.executable, "-c", "import sys; print('x'*100000); sys.exit(8)"]
+            stats, result = measure(command, folder, os.environ, 15)
+            self.assertEqual(result, (8, b"x" * 100000 + b"\n", b""))
+            self.assertGreater(stats["rss_bytes"], 0)
+            self.assertGreater(stats["ms"], 0)
+            _, result = measure([sys.executable, "-c", "pass"], folder, os.environ, 15)
+            self.assertEqual(result, (0, b"", b""))
+
+    def test_compiler_fixtures(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            self.assertEqual(prepare(root, "fan32", root / "fan"), str(31 * 9))
+            self.assertEqual(len(list((root / "fan").glob("*.nx"))), 33)
+            self.assertEqual(prepare(root, "balanced32", root / "balanced"), str(31 * 9))
+            entry = (root / "balanced/main.nx").read_text()
+            self.assertIn("(this.n2.calc(x) + this.n3.calc(x))", entry)
+            self.assertEqual(entry.count(".calc(x)"), 31)
+            self.assertEqual(prepare(root, "rows", root / "rows"), "137438691328")
+            self.assertEqual(prepare(root, "compute", root / "compute"), "4396")
+
+    def test_compiler_checks_every_launch_including_nonzero_results(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "input"
+            source.mkdir()
+            driver = SimpleNamespace(binary=root / "bin/naxus", env={})
+            args = SimpleNamespace(profile="release", front_only=False, repeat_build=True, timeout=15)
+            expected = {}
+
+            def fake(command, work, env, limit):
+                if command[0] != driver.binary:
+                    return {"ms": 1}, (8, b"", b"")
+                if command[1] == "compile":
+                    command[-1].touch()
+                if command[1] == "build":
+                    exe = work / "out/release/probe"
+                    exe.parent.mkdir(parents=True, exist_ok=True)
+                    exe.touch()
+                return {"ms": 2}, (0, b"", b"")
+
+            with patch("compiler.measure", fake):
+                result = sample(driver, root / "first", source, "bench", args, expected, None)
+                self.assertEqual([result[k] for k in ("run_ms", "warm_ms", "rerun_ms")], [1, 1, 1])
+                expected["result"] = (8, b"different", b"")
+                with self.assertRaisesRegex(RuntimeError, "different exit status"):
+                    sample(driver, root / "second", source, "bench", args, expected, None)
+
     rules = json.loads((HERE / "thresholds.json").read_text())
 
     def test_prebuilt_records_inputs_and_rejects_mixed_sdks(self):

@@ -44,6 +44,24 @@ SDK パスを明示し、両方が読める同じコンパイラソースの Deb
 出力には各測定値、中央値、入力・実行ファイル・ランタイムの SHA-256 を記録します。
 新しい JSON ファイル名を指定してください。
 
+### コンパイラと生成物の比較
+
+`perf-compiler` には 2 組以上の SDK を渡します。各 SDK の `bin/naxus`、ランタイム、
+パッケージ、LLVM のハッシュを記録します。コンパイラの差を調べる場合は
+実行ファイル以外の入力をそろえ、JSON の `drivers` で確認してください。
+
+```sh
+mise run perf-compiler -- --sdk rust="$rust" --sdk stage1="$stage1" --sdk self="$self" \
+  --runs 9 --repeat-build --out "$report"
+mise run perf-compiler -- --sdk rust="$rust" --sdk self="$self" \
+  --cases compiler --front-only --runs 3 --out "$front_report"
+```
+
+- 既定は Release です。`--profile debug` も選べます。SDK の順番を回し、全員が一度先頭になったら順序を反転します。既定の予熱は各 2 回です。実測回数は SDK 数の倍数を推奨します。
+- 各回、新しいプロジェクトで `check`、`compile` による IR 出力、`build`、生成物の初回実行（`run`）と同一ファイルの 2 回目（`warm`）を個別に計測します。`build` は解析からリンクまでを含みます。各欄は独立した CLI 呼び出しなので足し合わせません。`--repeat-build` で無変更時の再ビルドと再実行も記録します。`--front-only` は IR 出力までです。
+- 小さな例に加え、`compute` は整数演算を 33,554,753 回繰り返し、`rows` は 524,288 行をリストに追加して合計します。`fan32`、`fan128`、`balanced32`、`balanced128`、`balanced512` の数字はエントリを除く依存ファイル数です。`balanced` は加算式を左右に分割し、512 件でも式の入れ子の上限を超えないようにします。`compiler` は同じ Naxus 製コンパイラのソースを入力とし、生成物には `--version` を渡します。終了コード・標準出力・標準エラーが一致しない場合は失敗します。生成ケースは期待値も検証します。
+- JSON の `samples` は予熱を除く各回の実時間、ユーザー・システム CPU 時間（ms）、最大 RSS、IR と実行ファイルのサイズ（バイト）です。`medians` は中央値、`maxima` は最大 RSS の全試行中の最大値です。実行時間はプロセスの起動と終了を含みます。最大 RSS は各コマンドを `wait4` で回収した値で、子孫のピークが反映される場合があります。複数プロセスの同時使用量の合計は示しません。
+
 ### エディタの応答時間
 
 `perf-editor` では SDK の外にある同じ LSP サーバーを使い、Rust の解析器と開発 SDK の Naxus 解析器で定義移動を比較します。同梱サーバーは同梱 CLI を優先するため、この比較には使用できません。

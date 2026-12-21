@@ -182,6 +182,10 @@ run = "python3 -B -m benchmarks.focused.pg_bench"
 description = "指定した SDK とコンパイラの組で Release ビルド・実行時間を比較"
 run = 'python3 -B benchmarks/sdk.py'
 
+[tasks.perf-compiler]
+description = "複数の SDK で解析、IR 生成、ビルド、実行の時間と最大 RSS、生成物のサイズを比較"
+run = 'python3 -B benchmarks/compiler.py'
+
 [tasks.perf-editor]
 description = "同じ LSP サーバーで定義移動の応答と最大常駐メモリを比較"
 run = "python3 -B benchmarks/editor.py"

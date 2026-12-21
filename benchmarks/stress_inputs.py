@@ -44,7 +44,15 @@ def manifest(root, name, deps, binary=False):
         ('[profile.release]\nopt-level=2\nincremental=true\n' if binary else ''))
 
 
-def graph(root, lang, count, shape):
+def balanced_sum(terms):
+    """Keep the expression depth logarithmic for wide Naxus dependency graphs."""
+    if len(terms) == 1:
+        return terms[0]
+    mid = len(terms) // 2
+    return f"({balanced_sum(terms[:mid])} + {balanced_sum(terms[mid:])})"
+
+
+def graph(root, lang, count, shape, *, balanced=False):
     """Root + count providers. n0 is the bottom dependency in both shapes."""
     nx = lang == "naxus"
     cargo = lang == "cargo"
@@ -56,7 +64,8 @@ def graph(root, lang, count, shape):
             header = "".join(f"import {{ Node{j} }} from './node{j}.nx';\n" for j in deps)
             params = ", ".join(f"private n{j}: Node{j}" for j in deps)
             ctor = f"constructor({params}) {{}}\n" if deps else ""
-            expr = " + ".join(f"this.n{j}.calc(x)" for j in deps) or "x + 1"
+            terms = [f"this.n{j}.calc(x)" for j in deps]
+            expr = balanced_sum(terms) if terms and balanced else " + ".join(terms) or "x + 1"
             method = ("run() { let x = 2; console.log(" + expr + "); return 0.0; }" if app
                       else "calc(x: int): int { return " + expr + " + 3; }")
             name = "App" if app else f"Node{i}"
