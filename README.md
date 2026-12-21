@@ -22,6 +22,38 @@ mise run perf-quick
 - `perf-compare` の比較元はコンパイラの Git 履歴から取得します。例えば `mise run perf-compare -- 1991c10 --strict` は Alpha と現在のコンパイラを比較します。事前に対象コミットを含む履歴が必要です。
 - 結果は既定でこのリポジトリの `out/perf/` に保存し、Git 管理から除外します。移行前の履歴は `mise run perf-history -- --out ../naxus-compiler/out/perf` で確認できます。`--against` は測定コードのハッシュも検査するため、移行前のレポートと条件が合わない場合は `perf-compare` で基準版を再測定します。
 
+## ビルド済み SDK の比較
+
+`perf-sdk` は実行ファイルと SDK を直接指定します。入力はコンパイラの
+`examples/bench`、`examples/numeric`、`examples/json-list` です。
+両者の順番を交互に入れ替えて 2 回ずつ予熱し、毎回新しいプロジェクトを作ります。
+LLVM IR 生成、Release ビルド全体、生成物のプロセス起動から終了までを別々に計測します。
+終了コードと標準出力・標準エラーが異なると停止します。
+
+```sh
+mise run perf-sdk -- --compiler-bin "$sdk/bin/naxus" --sdk "$sdk" \
+  --baseline-bin "$alpha/bin/naxus" --baseline-sdk "$alpha" \
+  --runs 7 --out "$new_report"
+mise run perf-sdk -- --compiler-bin "$sdk/bin/naxus" --sdk "$sdk" \
+  --baseline-bin "$previous/release-3/naxus" --baseline-sdk "$previous/SDK 日本" \
+  --baseline-bootstrap --self-source "$previous/naxus-compiler/src" --runs 7 --out "$second_report"
+```
+
+2 番目の例は自己ビルドの証跡ディレクトリを指定します。旧ドライバーには
+SDK パスを明示し、両方が読める同じコンパイラソースの Debug ビルドも測ります。
+出力には各測定値、中央値、入力・実行ファイル・ランタイムの SHA-256 を記録します。
+新しい JSON ファイル名を指定してください。
+
+### エディタの応答時間
+
+`perf-editor` では SDK の外にある同じ LSP サーバーを使い、Rust の解析器と開発 SDK の Naxus 解析器で定義移動を比較します。同梱サーバーは同梱 CLI を優先するため、この比較には使用できません。
+
+```sh
+mise run perf-editor -- ../naxus-lsp/target/release/naxus-lsp "$sdk/bin/naxus" "$editor_report"
+```
+
+既定では 32 ファイルを import するプロジェクトを作り、初回診断の後、定義移動を 2 回予熱し、同じ要求を 15 回測定します。移動先を毎回検査します。`--dependencies` と `--runs` で件数を変更できます。未作成の JSON ファイルに各測定値、中央値、実行ファイルの SHA-256、OS の `wait4` が返す `ru_maxrss` を保存します。このピーク値からサーバーと子プロセスの同時使用量の合計は求められません。
+
 ## 統合性能測定
 
 日常の回帰確認は Naxus 単体で行います。`mise run perf-quick` は現状値を記録します。変更前との比較には `mise run perf-compare -- HEAD --quick` を使います。ほかの言語のツールは不要です。

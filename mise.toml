@@ -177,3 +177,11 @@ run = "python3 -B -m benchmarks.focused.runtime_cache"
 [tasks.bench-pg]
 depends = ["build"]
 run = "python3 -B -m benchmarks.focused.pg_bench"
+
+[tasks.perf-sdk]
+description = "指定した SDK とコンパイラの組で Release ビルド・実行時間を比較"
+run = 'python3 -B benchmarks/sdk.py'
+
+[tasks.perf-editor]
+description = "同じ LSP サーバーで定義移動の応答と最大常駐メモリを比較"
+run = "python3 -B benchmarks/editor.py"

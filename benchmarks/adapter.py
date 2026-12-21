@@ -115,3 +115,18 @@ def fingerprint(root, cases):
             stats["imports"] += content.count(b"import {")
             stats["direct_callers"] += int(b"'./" + cases[name].name.encode() + b"'" in content)
     return {"sha256": h.hexdigest(), "generated": groups}
+
+
+def prebuilt(binary, sdk, bootstrap=False):
+    """Use an already built compiler and record its exact runtime and package inputs."""
+    binary, sdk = binary.resolve(strict=True), sdk.resolve(strict=True)
+    if not bootstrap and binary != (sdk / "bin/naxus").resolve(strict=True):
+        raise ValueError("the chosen binary must belong to the selected SDK")
+    if not os.access(binary, os.X_OK):
+        raise ValueError(f"compiler is not executable: {binary}")
+    for name in ("runtime/naxus_rt.c", "lib/libnaxus_llvm.dylib", "packages/@naxus/io/files.nx"):
+        if not (sdk / name).is_file():
+            raise ValueError(f"missing SDK resource: {name}")
+    files = [f for name in ("runtime", "lib", "packages") for f in sorted((sdk / name).rglob("*")) if f.is_file()]
+    return binary, sdk, {"binary_sha256": digest(binary), "bootstrap": bootstrap,
+                         "inputs": {str(f.relative_to(sdk)): digest(f) for f in files}}

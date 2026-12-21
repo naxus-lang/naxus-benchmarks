@@ -7,7 +7,7 @@ import unittest
 from tempfile import TemporaryDirectory
 
 from async_languages import CASES, LANGUAGES, parse, render, workload
-from adapter import COMPILER, OUTPUT, HERE, fingerprint, inputs
+from adapter import COMPILER, OUTPUT, HERE, fingerprint, inputs, prebuilt
 from measure import paired
 from http_languages import paired_summary, target_summary
 from programs import EXT, expected, filename, generate, source
@@ -21,6 +21,31 @@ from report import compare, markdown, verdict
 
 class Regression(unittest.TestCase):
     rules = json.loads((HERE / "thresholds.json").read_text())
+
+    def test_prebuilt_records_inputs_and_rejects_mixed_sdks(self):
+        with TemporaryDirectory() as tmp:
+            sdk = Path(tmp) / "SDK"
+            for name in ("bin/naxus", "runtime/naxus_rt.c", "lib/libnaxus_llvm.dylib",
+                         "packages/@naxus/io/files.nx"):
+                path = sdk / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("test")
+            binary = sdk / "bin/naxus"
+            binary.chmod(0o700)
+            first = prebuilt(binary, sdk)[2]
+            (sdk / "runtime/naxus_rt.c").write_text("edited")
+            second = prebuilt(binary, sdk)[2]
+            self.assertNotEqual(first["inputs"], second["inputs"])
+            self.assertEqual(first["binary_sha256"], second["binary_sha256"])
+            other = Path(tmp) / "old-driver"
+            other.write_text("test")
+            other.chmod(0o700)
+            with self.assertRaises(ValueError):
+                prebuilt(other, sdk)
+            self.assertTrue(prebuilt(other, sdk, bootstrap=True)[2]["bootstrap"])
+            (sdk / "lib/libnaxus_llvm.dylib").unlink()
+            with self.assertRaises(ValueError):
+                prebuilt(binary, sdk)
 
     def test_compiler_override_and_output_are_independent(self):
         with TemporaryDirectory() as temp:
