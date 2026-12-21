@@ -1,0 +1,10 @@
+import { Interceptor } from '@naxus/di/interceptor';
+import { DecimalError } from '@naxus/math/decimal-error';
+
+@Interceptor()
+class Errors {
+  error(e: DecimalError): double {
+    console.log(e.code);
+    return 1.0;
+  }
+}

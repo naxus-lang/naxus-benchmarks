@@ -1,0 +1,28 @@
+import { AppScope } from '@naxus/di/app-scope';
+import { HttpRequestScope } from './http-request-scope.nx';
+import { AppConfig } from './app-config.nx';
+import { CacheReader } from './cache-reader.nx';
+import { RequestHandler } from './request-handler.nx';
+
+class App {
+  constructor(private appScope: AppScope, private config: AppConfig) {}
+
+  run() {
+    let total = 0.0;
+    this.config.publish(7.0);
+    for (let i = 0; i < 20000; i = i + 1) {
+      this.appScope.withScope<HttpRequestScope>(outer => {
+        outer.resolve<RequestHandler>().write(double(i % 10));
+        this.appScope.withScope<HttpRequestScope>(inner => {
+          total = total + inner.resolve<CacheReader>().read();
+          inner.resolve<RequestHandler>().write(11.0);
+          total = total + inner.resolve<CacheReader>().read();
+        });
+        total = total + outer.resolve<CacheReader>().read();
+        total = total + outer.resolve<RequestHandler>().configRevision();
+      });
+    }
+    console.log(total);
+    return 0.0;
+  }
+}

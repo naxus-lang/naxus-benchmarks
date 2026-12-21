@@ -56,9 +56,17 @@ mise run perf-apps -- --rust-sdk "$rust" --naxus-sdk "$self" \
   --cases checkout inventory invoice-batch yield-queue --runs 12 --warmups 2 --out "$subset"
 ```
 
-既定は [正解表](benchmarks/answers.json) の全46件です。コンパイラの既存例32件、生成入力2件、
-[業務処理などのサンプル](benchmarks/apps) 12件を含みます。各回の終了コードと標準出力を正解表と照合し、標準エラーが空であることも確認します。
+既定は [正解表](benchmarks/answers.json) の全49件です。コンパイラの既存例32件、生成入力2件、
+[業務処理などのサンプル](benchmarks/apps) 15件を含みます。各回の終了コードと標準出力を正解表と照合し、標準エラーが空であることも確認します。
 外部サーバーや DB は不要です。各ケース名は `perf-compiler --cases` でも指定できます。
+
+短い処理を調べるときは、元の例と反復処理を別々に比較できます。反復版はループの外で集計結果を1回出力します。元の例と入出力や最適化の機会が異なるため、測定値を反復回数で割って元の例の実行時間には換算しません。
+
+| 元の例 | 反復版 | 1プロセスで行う処理 |
+|---|---|---|
+| `strings` | [text-batch](benchmarks/apps/text-batch/main.nx) | Unicode 文字列の検索、部分文字列の作成、バイト位置の集計を30,000回 |
+| `decimal` | [decimal-batch](benchmarks/apps/decimal-batch/main.nx) | 数量を1〜3で変えた税込金額の計算、四捨五入、合計を3,000回 |
+| `di-scopes` | [scope-batch](benchmarks/apps/scope-batch/main.nx) | 入れ子のスコープごとの値とアプリ共有の設定の読み取りを20,000組 |
 
 - `builds` には各 SDK で1回ずつ、検査、IR 生成、クリーンビルド、初回と2回目の実行、サイズとハッシュを記録します。ビルドの反復比較には `perf-compiler` を使います。
 - `process` は通常の生成物を起動してから終了するまでの時間です。各回の CPU 時間・最大 RSS も記録します。`peak_rss_bytes` は実測したプロセスの最大値です。

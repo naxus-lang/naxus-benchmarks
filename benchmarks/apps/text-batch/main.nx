@@ -1,0 +1,17 @@
+class App {
+  run() {
+    let total = 0;
+    for (let i = 0; i < 30000; i = i + 1) {
+      let title = "A日𐐀";
+      let start = title.indexOf("日");
+      let suffix = title.substring(start, title.length());
+      if (suffix.startsWith("日")) {
+        if (suffix.endsWith("𐐀")) {
+          if (title.contains(suffix)) { total = total + title.byteOffset(start + 1); }
+        }
+      }
+    }
+    console.log(total);
+    return 0.0;
+  }
+}
