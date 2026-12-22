@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 from time import perf_counter_ns
 
-from adapter import COMPILER, digest
+from adapter import COMPILER, compiler_sources, digest
 from sdk import Driver
 from stress_inputs import graph, graph_answer
 
@@ -30,7 +30,7 @@ def prepare(repo, name, source):
         shutil.copytree(HERE / "apps" / name, source)
         return None
     if name in EXAMPLES or name == "compiler":
-        folder = repo / ("naxus-compiler/src" if name == "compiler" else f"examples/{name}")
+        folder = compiler_sources(repo) if name == "compiler" else repo / "examples" / name
         shutil.copytree(folder, source)
         return None
     source.mkdir()

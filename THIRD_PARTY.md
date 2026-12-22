@@ -7,6 +7,6 @@ direct Node packages. No node_modules tree is included. Resolve and review
 the complete dependency graph before redistributing benchmark binaries.
 
 The compiler checkout supplies Naxus examples, packages and runtime sources.
-See [Naxus licensing](https://github.com/naxus-lang/naxus-compiler/blob/main/LICENSE)
+See [Naxus licensing](https://github.com/naxus-lang/naxus/blob/main/LICENSE)
 for the terms applicable to those files. External compilers, language
 runtimes and database tools are installed separately.

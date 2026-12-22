@@ -1,13 +1,13 @@
 # Naxus Benchmarks
 
-[Naxus コンパイラ](https://github.com/naxus-lang/naxus-compiler)のコンパイル時間、生成プログラムの速度とメモリ使用量を測定します。測定対象のソース、サンプル、ランタイムは指定したコンパイラから読み込みます。このリポジトリに測定用の入力、比較対象の他言語実装、判定基準、レポート生成をまとめています。
+[Naxus コンパイラ](https://github.com/naxus-lang/naxus)のコンパイル時間、生成プログラムの速度とメモリ使用量を測定します。測定対象のソース、サンプル、ランタイムは指定したコンパイラから読み込みます。このリポジトリに測定用の入力、比較対象の他言語実装、判定基準、レポート生成をまとめています。
 
 ## セットアップ
 
-`naxus-compiler` と `naxus-benchmarks` を同じ親ディレクトリに置きます。以降のコマンドは `naxus-benchmarks` 直下で実行します。
+`naxus` と `naxus-benchmarks` を同じ親ディレクトリに置きます。以降のコマンドは `naxus-benchmarks` 直下で実行します。
 
 ```sh
-git clone https://github.com/naxus-lang/naxus-compiler.git
+git clone https://github.com/naxus-lang/naxus.git
 git clone https://github.com/naxus-lang/naxus-benchmarks.git
 cd naxus-benchmarks
 mise trust
@@ -18,9 +18,9 @@ mise run perf-quick
 
 検証環境は macOS arm64 です。Rust 1.88.0 と LLVM 20.1.8 は [mise.toml](mise.toml) で固定し、Python 3.9 以上の標準ライブラリと Xcode Command Line Tools を使います。全入力の測定には `cqrs-strict` のリンク用に `pg_config` と libpq も必要です。Go、Node.js、TypeScript、.NET、Java は[対応する比較](benchmarks/toolchains.py)を選んだ場合にだけ有効にします。測定はほかのビルドと重ねず、同じ電源条件で行ってください。
 
-- 全タスクで測定先を変えるには `export NAXUS_COMPILER=/path/to/naxus-compiler` を指定します。`perf`、`perf-languages`、`perf-async-languages`、`perf-stress`、`perf-async-runtime` では個別に `--compiler` も指定できます。`bench-incremental-scale` の `--compiler` だけは従来どおり実行ファイルを指定します。
+- 全タスクで測定先を変えるには `export NAXUS_COMPILER=/path/to/naxus/compiler` を指定します。`perf`、`perf-languages`、`perf-async-languages`、`perf-stress`、`perf-async-runtime` では個別に `--compiler` も指定できます。`bench-incremental-scale` の `--compiler` だけは従来どおり実行ファイルを指定します。
 - `perf-compare` の比較元はコンパイラの Git 履歴から取得します。例えば `mise run perf-compare -- 1991c10 --strict` は Alpha と現在のコンパイラを比較します。事前に対象コミットを含む履歴が必要です。
-- 結果は既定でこのリポジトリの `out/perf/` に保存し、Git 管理から除外します。移行前の履歴は `mise run perf-history -- --out ../naxus-compiler/out/perf` で確認できます。`--against` は測定コードのハッシュも検査するため、移行前のレポートと条件が合わない場合は `perf-compare` で基準版を再測定します。
+- 結果は既定でこのリポジトリの `out/perf/` に保存し、Git 管理から除外します。移行前の履歴は `mise run perf-history -- --out ../naxus/compiler/out/perf` で確認できます。`--against` は測定コードのハッシュも検査するため、移行前のレポートと条件が合わない場合は `perf-compare` で基準版を再測定します。
 
 ## ビルド済み SDK の比較
 
@@ -165,7 +165,7 @@ mise run perf-languages-all -- --sizes 100 --edits
 mise run perf-languages -- --languages java --sizes 1000 --runs 3 --keep
 ```
 
-mise タスクは選択した言語の追加ツールだけを有効化します。初回の .NET ランタイムパック取得にはネットワーク接続が必要です。macOS での TypeScript には codesign が必要です。必要なツールが PATH にある場合は `python3 -B benchmarks/languages.py --compiler ../naxus-compiler` で通常比較、`--all` 追加で全言語比較を実行できます。処理が失敗した場合は、その言語を省かずにエラーを返します。
+mise タスクは選択した言語の追加ツールだけを有効化します。初回の .NET ランタイムパック取得にはネットワーク接続が必要です。macOS での TypeScript には codesign が必要です。必要なツールが PATH にある場合は `python3 -B benchmarks/languages.py --compiler ../naxus/compiler` で通常比較、`--all` 追加で全言語比較を実行できます。処理が失敗した場合は、その言語を省かずにエラーを返します。
 
 各言語で同じ 4 分木を作り、1 ファイルに 1 ノードを配置します。ノード番号と子の結果を足し、1 から `--steps`（既定 8）までを加算します。ルートでは `(値 × 33 + 17) & 2147483647` を `--rounds`（既定 100 万）回計算します。定数畳み込みやインライン化を許す合成負荷です。Naxus は DI の解決・初期化も含み、他言語の実装は静的な関数呼び出しです。一般的なアプリケーションや同一の DI フレームワークの性能比較には使えません。
 
@@ -242,7 +242,7 @@ mise run perf-history
 
 依存グラフは Naxus の DI、Rust の単一クレート内のモジュール、Rust の Cargo によるノードごとのクレートに分けます。Naxus は `--incremental`、rustc は `-C incremental`、Cargo は release プロファイルで incremental を有効にします。各処理系とも最適化レベル 2 です。full は初回、unchanged は再実行、root は入口だけの変更、bottom はその後に末端だけを変えた結果です。Cargo の変更なしではビルド済みの実行ファイルを再利用できます。Naxus の IR キャッシュがヒットしても clang は毎回実行します。
 
-`out/perf/stress/<UTC日時>/report.md` の倍率は同一処理系内の中央値の比です。実行ファイルは単体で検算し、起動を含む実行時間と実行時ピーク RSS を別々に測ります。`report.json` は各回のコマンド時間（Naxus は IR と clang）、サイズ、検算値、環境と測定コードのハッシュを保存します。個別に `python3 -B benchmarks/stress.py --compiler /path/to/naxus-compiler --out /path/to/results` で実行できます。
+`out/perf/stress/<UTC日時>/report.md` の倍率は同一処理系内の中央値の比です。実行ファイルは単体で検算し、起動を含む実行時間と実行時ピーク RSS を別々に測ります。`report.json` は各回のコマンド時間（Naxus は IR と clang）、サイズ、検算値、環境と測定コードのハッシュを保存します。個別に `python3 -B benchmarks/stress.py --compiler /path/to/naxus/compiler --out /path/to/results` で実行できます。
 
 ## 機能別の測定
 
@@ -328,7 +328,7 @@ Naxus の測定ホストは、生成した CLI の入口を置き換えて反復
 
 ```sh
 baseline=$(mktemp -d)
-cp -R "${NAXUS_COMPILER:-../naxus-compiler}/runtime" "$baseline/"
+cp -R "${NAXUS_COMPILER:-../naxus/compiler}/runtime" "$baseline/"
 # ランタイムを変更した後に実行
 mise run perf-async-runtime -- --baseline "$baseline/runtime" --runs 21
 ```

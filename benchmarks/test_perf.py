@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import vsa
 from async_languages import CASES, LANGUAGES, parse, render, workload
-from adapter import COMPILER, OUTPUT, HERE, digest, fingerprint, inputs, prebuilt
+from adapter import COMPILER, OUTPUT, HERE, compiler_sources, digest, extract_baseline, fingerprint, inputs, prebuilt
 from measure import paired
 from compiler import ANSWERS, APPS, measure, order, phase_times, prepare, sample, verify_app
 from apps import compare as compare_apps, drivers
@@ -98,6 +98,26 @@ class GeneratedApplications(unittest.TestCase):
                 "apps.subprocess.check_output", return_value="naxus 2 (self-hosted)"):
             with self.assertRaisesRegex(ValueError, "unexpected rust"):
                 drivers(Path("a"), Path("b"))
+
+
+class CompilerLayout(unittest.TestCase):
+    def test_archive_before_and_after_workspace_move(self):
+        for base, source in [(".", "naxus-compiler/src"), ("compiler", "src")]:
+            with self.subTest(base=base), TemporaryDirectory() as folder:
+                repo = Path(folder) / "repo"
+                root = repo / base
+                (root / source).mkdir(parents=True)
+                (root / source / "main.nx").write_text(source)
+                (root / "Cargo.toml").touch()
+
+                def git(*args):
+                    return subprocess.check_output(["git", *args], cwd=repo, text=True).strip()
+
+                git("init", "-q")
+                git("add", ".")
+                restored = extract_baseline(root, Path(folder), git("write-tree"))
+                self.assertTrue((restored / "Cargo.toml").exists())
+                self.assertEqual((compiler_sources(restored) / "main.nx").read_text(), source)
 
 
 class Regression(unittest.TestCase):

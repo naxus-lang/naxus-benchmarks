@@ -8,13 +8,18 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 OUTPUT = HERE.parent / "out/perf"
-COMPILER = Path(os.environ.get("NAXUS_COMPILER") or HERE.parents[1] / "naxus-compiler").expanduser().resolve()
+COMPILER = Path(os.environ.get("NAXUS_COMPILER") or HERE.parents[1] / "naxus/compiler").expanduser().resolve()
+
+
+def compiler_sources(repo):
+    legacy = repo / "naxus-compiler/src"
+    return legacy if legacy.is_dir() else repo / "src"
 
 
 def check_checkout(repo):
     if not (repo / "Cargo.toml").is_file() or not (repo / "scripts/split_build.py").is_file():
         raise SystemExit(f"Naxus compiler checkout not found at {repo}. "
-                         "Set NAXUS_COMPILER to the naxus-compiler directory.")
+                         "Set NAXUS_COMPILER to the naxus/compiler directory.")
 
 
 def run(cmd, cwd=None, **kw):
@@ -42,15 +47,23 @@ def revision(repo, ref):
                 ref + "^{commit}"], repo).stdout.strip()
 
 
+def extract_baseline(repo, temp, sha):
+    root = temp / "baseline"
+    root.mkdir()
+    archive = temp / "baseline.tar"
+    checkout = Path(run(["git", "rev-parse", "--show-toplevel"], repo).stdout.strip())
+    run(["git", "archive", "-o", archive, sha], checkout)
+    run(["tar", "-xm", "-f", archive], root)
+    if (root / "compiler/Cargo.toml").is_file():
+        root = root / "compiler"
+    return root
+
+
 def build(repo, temp, out, ref=None):
     sha = revision(repo, ref or "HEAD")
     root = repo
     if ref:
-        root = temp / "baseline"
-        root.mkdir()
-        archive = temp / "baseline.tar"
-        run(["git", "archive", "-o", archive, sha], repo)
-        run(["tar", "-xm", "-f", archive], root)
+        root = extract_baseline(repo, temp, sha)
     target = out / "cargo" / sha if ref else repo / "target"
     print("Building", ref or "working tree", sha[:10], flush=True)
     run(["cargo", "build", "--locked", "--release", "--target-dir", target], root)

@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 import threading
 from time import perf_counter_ns
 
-from adapter import COMPILER, digest
+from adapter import COMPILER, compiler_sources, digest
 from editor import exercise, fixture
 
 
@@ -127,7 +127,7 @@ def main():
             with TemporaryDirectory() as folder:
                 root = Path(folder).resolve()
                 if size == "compiler":
-                    entry = COMPILER / "naxus-compiler/src/main.nx"
+                    entry = compiler_sources(COMPILER) / "main.nx"
                     target = entry.parent / "native/host.nx"
                     saved = target.read_text()
                     edits = dict(same=saved, body=saved.replace("return nx_bootstrap_fs", "return 0 + nx_bootstrap_fs", 1),

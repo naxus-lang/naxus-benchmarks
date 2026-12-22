@@ -15,11 +15,11 @@ checksum = "sha256:a9a22f450d35f1f73cd61ab6a17c6f27d8f6051d56197395c1eb397f0c9bb
 
 [tasks.build]
 description = "測定対象のコンパイラをビルド"
-run = 'cargo build --locked --manifest-path "${NAXUS_COMPILER:-../naxus-compiler}/Cargo.toml"'
+run = 'cargo build --locked --manifest-path "${NAXUS_COMPILER:-../naxus/compiler}/Cargo.toml"'
 
 [tasks.build-release]
 description = "個別測定用の release コンパイラをビルド"
-run = 'cargo build --release --locked --manifest-path "${NAXUS_COMPILER:-../naxus-compiler}/Cargo.toml"'
+run = 'cargo build --release --locked --manifest-path "${NAXUS_COMPILER:-../naxus/compiler}/Cargo.toml"'
 
 [tasks.perf]
 description = "統合性能測定（release、履歴は out/perf）"
@@ -142,7 +142,7 @@ run = [
 [tasks.bench-self-hosting]
 depends = ["build-release"]
 run = [
-  'cargo build --locked --release --manifest-path "${NAXUS_COMPILER:-../naxus-compiler}/Cargo.toml" -p naxus-syntax --example syntax-dump',
+  'cargo build --locked --release --manifest-path "${NAXUS_COMPILER:-../naxus/compiler}/Cargo.toml" -p naxus-syntax --example syntax-dump',
   'python3 -B -m benchmarks.focused.self_hosting',
 ]
 
