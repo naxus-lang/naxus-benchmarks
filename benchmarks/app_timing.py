@@ -44,10 +44,10 @@ class Timer:
         return exe
 
 
-def elapsed(name, outcome):
+def elapsed(name, outcome, verify=verify_app):
     status, stdout, stderr = outcome
     stamp = re.fullmatch(rb"main_ns=([0-9]+)\n", stderr)
     if not stamp:
         raise RuntimeError(f"{name}: invalid timing output: {stderr!r}")
-    verify_app(name, (status, stdout, b""))
+    verify(name, (status, stdout, b""))
     return int(stamp[1]) / 1e6

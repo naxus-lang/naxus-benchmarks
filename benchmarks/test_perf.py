@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -8,6 +9,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import vsa
 from async_languages import CASES, LANGUAGES, parse, render, workload
 from adapter import COMPILER, OUTPUT, HERE, digest, fingerprint, inputs, prebuilt
 from measure import paired
@@ -22,6 +24,37 @@ from stress import cases, reference
 from stress_inputs import generics, graph, graph_answer
 from perf import validate
 from report import compare, markdown, verdict
+
+
+class VerticalSlices(unittest.TestCase):
+    def test_layouts_keep_all_calls_in_order(self):
+        with TemporaryDirectory() as tmp:
+            for n in vsa.ANSWERS:
+                self.assertEqual(vsa.CALLS % n, 0)
+                for groups in vsa.layouts(n):
+                    src = Path(tmp) / f"{n}-{groups}"
+                    main = vsa.generate(src, n, groups).read_text()
+                    files = list(src.rglob("*.nx"))
+                    self.assertEqual(len(files), groups + 1)
+                    self.assertEqual(re.findall(r"item(\d+)\(x\)", main), list(map(str, range(n))))
+                    methods = [int(j) for p in files for j in re.findall(r"item(\d+)\(value:", p.read_text())]
+                    self.assertEqual(sorted(methods), list(range(n)))
+                    self.assertIn(f"i < {vsa.CALLS // n};", main)
+                    for path in re.findall(r"from '(.+?)'", main):
+                        self.assertTrue((src / path).is_file())
+
+    def test_answers_over_the_input_period(self):
+        for n, answer in vsa.ANSWERS.items():
+            full, rest = divmod(vsa.CALLS // n, 1009)
+            total = 0
+            for i in range(1009):
+                x = i * 31 % 1009
+                total += (full + (i < rest)) * sum(((x + 5) * j + 3 * x + 1) % 997 for j in range(n))
+            self.assertEqual(total, answer)
+            vsa.verify(n, (0, f"{total}\n".encode(), b""))
+            for bad in [(1, b"", b""), (0, b"0\n", b""), (0, f"{total}\n".encode(), b"error")]:
+                with self.assertRaises(RuntimeError):
+                    vsa.verify(n, bad)
 
 
 class GeneratedApplications(unittest.TestCase):

@@ -26,17 +26,22 @@ def fixture(root, size):
     return main
 
 
-def exercise(server, compiler, entry, samples):
+def exercise(server, compiler, entry, samples, *, daemon="off", observe=None, member="text", dependency="item0.nx"):
     env = os.environ.copy()
     env.pop("NAXUS_ANALYZER", None)
+    env["NAXUS_DAEMON"] = daemon
     if compiler:
         env["NAXUS_ANALYZER"] = str(compiler)
     root = entry.parent
     uri = entry.as_uri()
     text = entry.read_text()
-    pos = {"line": text.count("\n") - 1, "character": text.splitlines()[-2].index("text") + 1}
+    pos = {"line": text[:text.index("." + member + "(")].count("\n"),
+           "character": len(text[:text.index("." + member + "(")].split("\n")[-1]) + 2}
     seq = 0
     with subprocess.Popen([server], stdin=subprocess.PIPE, stdout=subprocess.PIPE, cwd=root, env=env) as proc:
+        if observe:
+            observe(proc.pid)
+
         def send(method, params, request=False):
             nonlocal seq
             msg = dict(jsonrpc="2.0", method=method)
@@ -81,7 +86,7 @@ def exercise(server, compiler, entry, samples):
                 start = perf_counter_ns()
                 locations = send("textDocument/definition", query, True)
                 elapsed = (perf_counter_ns() - start) / 1e6
-                if not locations or locations[0]["uri"] != (root / "item0.nx").as_uri():
+                if not locations or locations[0]["uri"] != (root / dependency).as_uri():
                     raise RuntimeError(locations)
                 if i >= 2:
                     latency.append(elapsed)

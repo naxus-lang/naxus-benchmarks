@@ -193,3 +193,11 @@ run = "python3 -B benchmarks/editor.py"
 [tasks.perf-apps]
 description = "Rust 版と Naxus 版の生成アプリを起動込みと main 本体に分けて比較"
 run = 'python3 -B benchmarks/apps.py'
+
+[tasks.perf-daemon]
+description = "開発 SDK の単発・常駐・構文再利用で同じ編集列と定義移動を比較"
+run = "python3 -B benchmarks/daemon.py"
+
+[tasks.perf-vsa]
+description = "同じ処理を機能別に分割し、Release の実行時間・サイズ・ビルド時間を比較"
+run = "python3 -B benchmarks/vsa.py"
