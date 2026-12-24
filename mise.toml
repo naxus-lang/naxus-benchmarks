@@ -201,3 +201,15 @@ run = "python3 -B benchmarks/daemon.py"
 [tasks.perf-vsa]
 description = "同じ処理を機能別に分割し、Release の実行時間・サイズ・ビルド時間を比較"
 run = "python3 -B benchmarks/vsa.py"
+
+[tasks.test-frontend]
+description = "M26.4.1 Chrome 共通試験（Playwright CLI）"
+run = 'python3 benchmarks/frontend/run.py'
+
+[tasks.test-frontend-dom]
+description = "M26.4.1 DOM 補助試験（性能比較の対象外）"
+run = 'python3 benchmarks/frontend/run.py --mode smoke'
+
+[tasks.test-frontend-debug]
+description = "M26.4.1 Naxus debug の独立照合"
+run = 'python3 benchmarks/frontend/run.py --mode debug'

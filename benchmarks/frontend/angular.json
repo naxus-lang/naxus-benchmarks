@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "cli": {"analytics": false, "cache": {"enabled": false}},
+  "projects": {
+    "comparison": {
+      "projectType": "application",
+      "root": "angular",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "angular/main.ts",
+            "index": "angular/index.html",
+            "tsConfig": "angular/tsconfig.json",
+            "optimization": true,
+            "aot": true,
+            "sourceMap": false
+          }
+        }
+      }
+    }
+  }
+}
