@@ -213,3 +213,11 @@ run = 'python3 benchmarks/frontend/run.py --mode smoke'
 [tasks.test-frontend-debug]
 description = "M26.4.1 Naxus debug の独立照合"
 run = 'python3 benchmarks/frontend/run.py --mode debug'
+
+[tasks.perf-frontend-startup]
+description = "M26.4.2 共通試験・ビルド・配信・起動・独立したデバッグ診断"
+run = 'python3 -B benchmarks/frontend/startup_suite.py'
+
+[tasks.test-frontend-frameworks]
+description = "M26.4.2 React・Vue・Svelte・SolidJS の本番ビルドと Chrome 動作・配信検査"
+run = 'python3 -B benchmarks/frontend/startup_check_frameworks.py'
