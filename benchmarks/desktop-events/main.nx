@@ -1,0 +1,12 @@
+import { probe_run } from "./host.nx";
+
+class App {
+  run() {
+    console.log("nx start");
+    let result = int(probe_run());
+    if (result == 2) { console.log("nx stopped"); return 2.0; }
+    if (result != 0) { return 1.0; }
+    console.log("nx stopped");
+    return 0.0;
+  }
+}

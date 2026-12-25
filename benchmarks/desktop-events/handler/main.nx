@@ -1,0 +1,43 @@
+import { probe_kind, probe_text, probe_case } from "./bridge.nx";
+
+// AppKit borrows the current frame for one main-thread call. Return codes
+// 10 / 11 / 12 are deny / defer / accept, separate from SDK failure (1).
+class App {
+  run() {
+    let kind = int(probe_kind());
+    if (kind == 1) {
+      console.log("nx input");
+      console.log(cCopy(probe_text()));
+    }
+    if (kind == 2) { console.log("nx resize"); }
+    if (kind == 3) {
+      console.log("nx focus");
+      console.log(cCopy(probe_text()));
+    }
+    if (kind == 4) { console.log("nx complete"); }
+    if (kind == 5) { console.log("nx close"); }
+    if (kind == 6) { console.log("nx quit"); }
+    if (kind == 7) {
+      if (cCopy(probe_case()) == "defer-deny") {
+        console.log("nx resume");
+        return 10.0;
+      }
+      console.log("nx confirm");
+      return 12.0;
+    }
+    if (kind >= 5) {
+      let scenario = cCopy(probe_case());
+      if (scenario == "deny") {
+        console.log("nx deny");
+        return 10.0;
+      }
+      if (kind == 6) {
+        if (scenario == "defer") { console.log("nx defer"); return 11.0; }
+        if (scenario == "defer-deny") { console.log("nx defer"); return 11.0; }
+      }
+      console.log("nx accept");
+      return 12.0;
+    }
+    return 0.0;
+  }
+}
