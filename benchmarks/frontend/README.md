@@ -79,3 +79,28 @@ mise run test-frontend-frameworks
 - [ページ側の観測](startup_browser.js)はナビゲーションを原点にします。DOM の最初の内容と必要な要素の完成は MutationObserver、FCP は Paint Timing を使います。操作確認は別走行で DOM がそろった直後にボタン操作か input を1度送って反映を検査します。人間の操作待ち時間や内部初期化の厳密な終了時刻は測りません。デバッグ起動は開発サーバーと専用 Chrome を含み、通常の起動と区別します。
 
 都市検索と統合アプリの全7方式、未使用 import の Naxus は、別セッションでも各21回再測定します。初回と再訪は別集計です。同じ生成物の繰り返し差と順序別の差を確認し、判別できない小差を優劣の根拠にしません。
+
+## 操作・描画とブラウザー別の回帰判定（M26.4.3・M26.4.4）
+
+ビルドと起動と同じ SDK と測定用依存を用意し、リポジトリ直下で順番に実行します。各走行の出力先は out/perf/frontend 以下です。失敗、中断、非表示、正しさの不一致がある走行は採用しません。Playwright CLI は測定側だけで使用します。
+
+1. `mise run test-frontend-interaction` で7方式の一覧、フォーム、状態保持を検査します。出力された interaction ディレクトリの絶対パスを NX_INTERACTION に設定します。
+2. `mise run test-frontend-precision -- "$NX_INTERACTION"` で時計を確認します。単一更新は perf-frontend-single、一覧は test-frontend-lists と perf-frontend-lists、遷移は test-frontend-transition を使用します。入力ディレクトリは各コマンドの引数です。遷移の check に合格した transition-check ディレクトリの絶対パスを NX_TRANSITION に設定します。
+3. `mise run perf-frontend-browser -- chrome core` を実行し、出力ディレクトリを `mise run report-frontend-browser -- "$RUN"` に渡します。ブラウザーは chrome、safari、firefox、モードは core、large、lifetime です。2つのディレクトリを渡すと変更前後を比較します。Safari は macOS の実機で前面を保ちます。大規模試験を巡ごとに再読み込みする場合は NX_SPLIT_BLOCKS=1 を両走行で揃えます。Firefox の場合は必要に応じて NX_FIREFOX_CONFIG、NX_FIREFOX_VERSION、PLAYWRIGHT_BROWSERS_PATH を指定します。
+4. 上記のページ内 click() とブラウザー経由の入力は別走行です。perf-frontend-trusted は core の出力先と normal または trace を受け取ります。提示時刻は Chrome のトレースで操作と表示フレームを照合できた場合だけ採用します。通常走行と提示走行の中央値を引き算しません。
+
+### Naxus の全件逆順
+
+`NX_BASE_SDK` に変更前、`NAXUS_SDK` に変更後の SDK の絶対パスを指定します。上記の7方式の走行結果には依存しません。
+
+```sh
+mise run test-frontend-reverse -- safari
+mise run test-frontend-reverse -- chrome
+mise run test-frontend-reverse -- firefox
+```
+
+[比較用ビルド](reverse_compare.py)と[ブラウザー検査](reverse_compare.js)は M26.4.4 の変更前と採用版の比較用です。両 SDK で同じ一覧を生成し、同一生成物なら停止します。Safari では従来順と末尾順、中央フォーカス時の再挿入保留数を照合します。Chrome と Firefox では通常経路と対象 ul の moveBefore だけを隠す経路を区別します。check の移動 API 記録と sample の計時は別です。結果は rows.jsonl と reverse.json に保存します。
+
+CLI の open が完了してから対象画面を作成します。計時対象で snapshot を取得すると、その後の Chrome の移動時間に影響する場合があります。中央値・p95 の増加は RECHECK、3巡すべてで時計の分解能以上遅く巡別中央値の範囲が重ならない場合は REVIEW として調査します。NO_SIGNAL でも同等性の証明にはなりません。
+
+Chrome・Firefox の各巡の反復数は NX_REVERSE_REPEATS（既定3）で増やせます。Safari の長い旧版操作は通常と中央入力中の各3組に分け、組ごとにページを読み直します。ウィンドウがフォーカスを失った場合はその走行を除外します。

@@ -221,3 +221,83 @@ run = 'python3 -B benchmarks/frontend/startup_suite.py'
 [tasks.test-frontend-frameworks]
 description = "M26.4.2 React・Vue・Svelte・SolidJS の本番ビルドと Chrome 動作・配信検査"
 run = 'python3 -B benchmarks/frontend/startup_check_frameworks.py'
+
+[tasks.test-frontend-interaction]
+description = "Check interactions in all seven production frontend builds"
+run = 'python3 -B benchmarks/frontend/interaction.py'
+
+[tasks.test-frontend-precision]
+description = "Calibrate Chrome clocks and Event Timing after interaction checks"
+run = 'python3 -B benchmarks/frontend/precision.py'
+
+[tasks.perf-frontend-single]
+description = "Measure verified frontend single updates or collect separate Chrome traces"
+run = 'python3 -B benchmarks/frontend/single.py'
+
+[tasks.test-frontend-lists]
+description = "Verify fresh and precomputed list updates in Chrome"
+run = 'python3 -B benchmarks/frontend/lists_check.py'
+
+[tasks.perf-frontend-lists]
+description = "Measure list updates or trace frame presentation after verification"
+run = 'python3 -B benchmarks/frontend/lists.py'
+
+[tasks.perf-frontend-list-arrays]
+description = "Isolate array generation in the verified list applications"
+run = 'python3 -B benchmarks/frontend/lists_arrays.py'
+
+[tasks.perf-frontend-list-search]
+description = "Measure the fixed six-article L08 search and reorder"
+run = 'python3 -B benchmarks/frontend/lists_search.py'
+
+[tasks.test-frontend-transition]
+description = "Check A04 round trips and subscription lifetimes in seven implementations"
+run = 'python3 -B benchmarks/frontend/transition.py --mode check'
+
+[tasks.perf-frontend-transition]
+description = "Time verified A04 transitions or trace Chrome presentation separately"
+run = 'python3 -B benchmarks/frontend/transition.py --mode normal'
+
+[tasks.trace-frontend-transition]
+description = "Verify Chrome presentation timestamps for A04 in a separate run"
+run = 'python3 -B benchmarks/frontend/transition.py --mode trace'
+
+[tasks.perf-frontend-independent]
+description = "Run one verified rendering, screen GC or list shrink experiment"
+run = 'python3 -B benchmarks/frontend/independent.py'
+
+[tasks.perf-frontend-debug-cost]
+description = "Compare A04 with the product debugger attached and measure CLI calls separately"
+run = 'python3 -B benchmarks/frontend/debug_cost.py'
+
+[tasks.report-frontend-independent]
+description = "Summarize an independent frontend diagnostic directory"
+run = 'python3 -B benchmarks/frontend/independent_report.py'
+
+[tasks.perf-frontend-diagnosis]
+description = "Isolate reverse moves or sample the live heap across repeated A04 transitions"
+run = 'python3 -B benchmarks/frontend/diagnosis.py'
+
+[tasks.report-frontend-diagnosis]
+description = "Summarize the verified reverse or endurance experiment"
+run = 'python3 -B benchmarks/frontend/diagnosis_report.py'
+
+[tasks.perf-frontend-browser]
+description = "Run browser-specific correctness and page-click DOM baselines (chrome, safari or firefox)"
+run = 'python3 -B benchmarks/frontend/browser_regression.py'
+
+[tasks.report-frontend-browser]
+description = "Validate one browser baseline or screen a matched baseline and candidate"
+run = 'python3 -B benchmarks/frontend/browser_gate.py'
+
+[tasks.perf-frontend-trusted]
+description = "Collect trusted input timings or a separate Chrome presentation trace"
+run = 'python3 -B benchmarks/frontend/browser_trusted.py'
+
+[tasks.compare-frontend-probes]
+description = "Check coverage and flag remeasurement for two trusted-input runs"
+run = 'python3 -B benchmarks/frontend/browser_probe_gate.py'
+
+[tasks.test-frontend-reverse]
+description = "Compare the old and current SDK on a 10,000-row reversal"
+run = 'python3 -B benchmarks/frontend/reverse_compare.py'

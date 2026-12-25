@@ -41,12 +41,12 @@ def build(d,t):
     return elapsed
 
 
-def init(r, targets=TARGETS):
+def init(r, targets=TARGETS, apps=APPS, fixture=prepare):
     manifest = {}
-    for a in APPS:
+    for a in apps:
         for t in targets:
             d = r/'src'/a/t
-            prepare(d,a,t)
+            fixture(d,a,t)
             dest = r/'public'/a/t
             dest.mkdir(parents=True)
             if t=='vanilla':
@@ -94,14 +94,14 @@ def execute(r,cli,source):
         raise RuntimeError(raw[:1500])
 
 
-def verify(r, targets=TARGETS):
+def verify(r, targets=TARGETS, apps=APPS):
     shared=(HERE/'scenarios.mjs').read_text().replace('export ','')
     specs=json.loads((HERE/'scenarios.json').read_text())
     plans=json.loads(output('node','debug-plan.mjs'))
     checks={}
     cli=session(r)
     try:
-        for a in APPS:
+        for a in apps:
             ids={'A01':['mini'],'A03':['S04'],'A04':['S03','S04'],'U3':['S01','S02','S04']}.get(a,['S01','S02'])
             for t in targets:
                 d=r/'public'/a/t

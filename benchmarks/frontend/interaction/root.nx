@@ -1,0 +1,63 @@
+import { AppearanceComponent } from './features/appearance/appearance-component.nx';
+import { Store } from '@naxus/store/store';
+import { AppearanceState } from './features/appearance/appearance-state.nx';
+import { SetLight } from './features/appearance/set-light.nx';
+import { Document } from './features/search/document.nx';
+
+@Component({ selector: "app-root", templateUrl: "./root.html" })
+class RootComponent {
+  label: string = "開始";
+  size: int = 0;
+  middle: int = 0;
+  rows: List<Document> = new List<Document> {};
+  watchers: List<Document> = new List<Document> {};
+  constructor(private store: Store<AppearanceState>) {}
+
+  change(): void {
+    if (this.label == "開始") { this.label = "完了"; }
+    else { this.label = "開始"; }
+  }
+
+  toggle(): void {
+    let light = this.store.snapshot(AppearanceState.isLight);
+    this.store.dispatch(new SetLight { value: light == false });
+  }
+
+  watch(n: int): void {
+    let next = new List<Document> {};
+    for (let i = 0; i < n; i = i + 1) {
+      next.add(new Document { id: i, title: "", summary: "" });
+    }
+    this.watchers = next;
+  }
+
+  setup(n: int, mid: int): void {
+    this.size = n;
+    this.middle = mid;
+    this.apply(0);
+  }
+
+  apply(op: int): void {
+    let next = new List<Document> {};
+    let n = this.size;
+    if (op == 2) { next.add(new Document { id: n, title: "A", summary: "" }); }
+    for (let i = 0; i < n; i = i + 1) {
+      let key = i;
+      let text = "A";
+      if (op == 5) {
+        if (i == 0) { key = n - 1; }
+        if (i == n - 1) { key = 0; }
+      }
+      if (op == 6) { key = n - 1 - i; }
+      if (op == 4) { if (i == this.middle) { text = "B"; } }
+      if (op == 7) { if (i % 10 == 0) { text = "B"; } }
+      let keep = true;
+      if (op == 3) { if (i == this.middle) { keep = false; } }
+      if (keep) {
+        next.add(new Document { id: key, title: text, summary: "" });
+      }
+    }
+    if (op == 1) { next.add(new Document { id: n, title: "A", summary: "" }); }
+    this.rows = next;
+  }
+}
