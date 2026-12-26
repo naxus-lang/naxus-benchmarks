@@ -1,5 +1,6 @@
+@import IOSurface;
 // Read back the presented BGRA surface, independently of the hit test.
-static void checkPixels(SearchField *e, NSRect selection) {
+static void checkPixels(NXLineInput *e, NSRect selection) {
   IOSurfaceRef surface = (__bridge IOSurfaceRef)e.row.image.contents;
   CGFloat scale = e.row.image.contentsScale;
   CHECK(IOSurfaceLock(surface, kIOSurfaceLockReadOnly, NULL) == 0);
@@ -22,11 +23,11 @@ static void checkPixels(SearchField *e, NSRect selection) {
   }
   CHECK(IOSurfaceUnlock(surface, kIOSurfaceLockReadOnly, NULL) == 0);
   CHECK(ink > 10 && last > first);
-  CHECK(fabs(first - (NSMinX(selection) - Pad) * scale) <= 1);
-  CHECK(fabs(last + 1 - (NSMaxX(selection) - Pad) * scale) <= 1);
+  CHECK(fabs(first - (NSMinX(selection) - NXLinePad) * scale) <= 1);
+  CHECK(fabs(last + 1 - (NSMaxX(selection) - NXLinePad) * scale) <= 1);
   printf("selection pixels [%d,%d) ink=%d\n", first, last + 1, ink);
 }
-static void key(SearchField *e, NSString *key, int code) {
+static void key(NXLineInput *e, NSString *key, int code) {
   NSEventModifierFlags flags = NSEventModifierFlagCommand;
   if ([key isEqual:@"Z"])
     flags |= NSEventModifierFlagShift;
@@ -45,7 +46,7 @@ static void key(SearchField *e, NSString *key, int code) {
   CHECK(e.window.isKeyWindow && e.window.firstResponder == e);
   CHECK([menu performKeyEquivalent:event]);
 }
-static void point(SearchField *e, NSUInteger i, BOOL drag) {
+static void point(NXLineInput *e, NSUInteger i, BOOL drag) {
   NSRange actual;
   NSRect screen = [e firstRectForCharacterRange:NSMakeRange(i, 0)
                                     actualRange:&actual];
@@ -67,7 +68,7 @@ static void point(SearchField *e, NSUInteger i, BOOL drag) {
   else
     [e mouseDown:event];
 }
-static void checkEditor(NXScreen *s, SearchField *e) {
+static void checkEditor(NXScreen *s, NXLineInput *e) {
   CHECK(e.row && e.row.image.contents && e.font.pointSize == 16);
   int before = actions;
   e.clipboard = [NSPasteboard pasteboardWithUniqueName];
@@ -126,20 +127,27 @@ static void checkEditor(NXScreen *s, SearchField *e) {
   [s flush];
   before = actions;
   [e moveToBeginningOfLine:nil];
-  NSUInteger built = e.row.built;
+  NSUInteger built = e.row.graphics.submitted;
   for (NSUInteger i = 0; i <= 8; i++) {
     point(e, i, NO);
     CHECK(e.selectedRange.location == i);
   }
-  CHECK(e.row.built == built);
+  CHECK(e.row.graphics.submitted == built);
   point(e, 3, NO);
   point(e, 8, YES);
   CHECK([[e.stringValue substringWithRange:e.selectedRange] isEqual:@"Tokyo"]);
   NSRect selection = [e firstRectForCharacterRange:e.selectedRange
                                        actualRange:NULL];
   CHECK(fabs(selection.size.width - ([e.row x:8] - [e.row x:3])) < 0.01);
-  checkPixels(e, [e convertRect:[e.window convertRectFromScreen:selection]
-                       fromView:nil]);
+  NSRect localSelection = [e convertRect:[e.window convertRectFromScreen:selection]
+                                fromView:nil];
+  for (int scale = 1; scale <= 2; ++scale) {
+    [e.row show:e.bounds.size scale:scale focus:YES];
+    CHECK(!e.row.fallback && e.row.image.contentsScale == scale);
+    checkPixels(e, localSelection);
+    CHECK([e characterIndexForPoint:selection.origin] == e.selectedRange.location);
+  }
+  [e refresh];
   [e insertText:@"大阪" replacementRange:implicit];
   [s flush];
   CHECK([e.stringValue hasPrefix:@"東京 大阪"] && actions == before + 1);
@@ -168,7 +176,7 @@ static void checkEditor(NXScreen *s, SearchField *e) {
                          fromView:nil];
     CHECK(NSContainsRect(e.bounds, local));
     CHECK(fabs(NSMinX(local) -
-               (Pad + [e.row x:actual.location] - e.row.buffer.scroll)) < 0.01);
+               (NXLinePad + [e.row x:actual.location] - e.row.buffer.scroll)) < 0.01);
     printf("candidate scale=%.1f scroll=%.1f x=%.1f width=%.1f\n",
            s.window.backingScaleFactor, e.row.buffer.scroll, local.origin.x,
            local.size.width);
@@ -177,5 +185,14 @@ static void checkEditor(NXScreen *s, SearchField *e) {
   CHECK(actions == before);
   [e moveToBeginningOfLine:nil];
   CHECK(e.row.buffer.scroll == 0 && actions == before);
+  // A failed submission must not cover the new text with an old surface.
+  [e.row.graphics stop];
+  mark(e, @"あ");
+  CHECK(e.row.fallback && e.row.image.hidden && e.hasMarkedText);
+  [e displayIfNeeded];
+  NSRect candidate = [e firstRectForCharacterRange:e.markedRange actualRange:NULL];
+  CHECK([e characterIndexForPoint:candidate.origin] == 0);
+  mark(e, @"");
+  CHECK(!e.hasMarkedText && actions == before);
   puts("PASS geometry, selection, IME, scroll, menu actions, history");
 }

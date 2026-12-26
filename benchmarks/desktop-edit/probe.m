@@ -8,12 +8,8 @@ static int actions;
 #if !defined(MANUAL) && !defined(CUSTOM)
 #define NX_UI_BACKGROUND 1
 #endif
-#ifdef CUSTOM
-#import "SearchField.h"
-#else
 #include "../desktop-city/check.h"
 #import "naxus_desktop.m"
-#endif
 
 #ifndef MANUAL
 static NSRange implicit = {NSNotFound, 0};
@@ -98,6 +94,23 @@ static void exercise(NXScreen *s) {
     sample(s, @"京", 2, before + 2);
     e = focused(s);
   }
+  // A parent render must neither overwrite a live composition nor echo
+  // an input event. Reconcile the latest model on the next clean render.
+  int prior = actions;
+  [e moveToEndOfLine:nil];
+  mark(e, @"あ");
+  [part(s, 5, @"大阪で検索").control performClick:nil];
+  [s flush];
+  CHECK([e hasMarkedText] && actions == prior + 1);
+  CHECK([ui_get(s, s.selectors[0].slot) isEqual:@"大阪"]);
+  mark(e, @"");
+  CHECK(![e hasMarkedText] && actions == prior + 1);
+  [s send:NXRender part:nil value:nil];
+  CHECK([part(s, 4, nil).control.stringValue isEqual:@"大阪"] && actions == prior + 1);
+  [part(s, 5, @"京で検索").control performClick:nil];
+  [s flush];
+  CHECK([part(s, 4, nil).control.stringValue isEqual:@"京"] && actions == prior + 2);
+  puts("PASS parent update during composition and reconciliation");
 #ifdef CUSTOM
   checkEditor(s, e);
 #endif
@@ -108,7 +121,7 @@ static void exercise(NXScreen *s) {
   [s send:old.event part:old value:@"stale"];
 #ifdef CUSTOM
   [e insertText:@"stale" replacementRange:implicit];
-  CHECK(!((SearchField *)e).row);
+  CHECK(!((NXLineInput *)e).row);
 #endif
   CHECK(actions == before && !old.control.stringValue.length &&
         s.subscriptions.count == 4);
@@ -122,7 +135,7 @@ static void exercise(NXScreen *s) {
   CHECK(s.closing && !s.window && !s.parts.count && !s.pending.count &&
         !s.outputs.count && !s.subscriptions.count && actions == before);
 #ifdef CUSTOM
-  CHECK(!((SearchField *)e).row);
+  CHECK(!((NXLineInput *)e).row);
 #endif
   puts("PASS closed");
 }
@@ -156,6 +169,9 @@ static void ready(NXScreen *s, int attempts) {
 @end
 @implementation EditProbe
 + (void)load {
+#ifdef MANUAL
+  setenv("NX_UI_PAINT_STAGE", "4", 1);
+#endif
   @autoreleasepool {
     [NSNotificationCenter.defaultCenter
         addObserverForName:NSApplicationDidFinishLaunchingNotification

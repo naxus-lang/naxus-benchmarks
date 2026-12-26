@@ -1,5 +1,6 @@
 // Exercise the tree independently of the AppKit adapter and graphics.
 #import "naxus_ui_renderer.h"
+#import "naxus_ui_edit.h"
 #include "check.h"
 
 static void update(NXTree *s, NSArray *rows) {
@@ -11,6 +12,26 @@ static void update(NXTree *s, NSArray *rows) {
   }
   CHECK(![s commitTree]);
   s.draft = nil;
+}
+
+static void editStates(void) {
+  NXEditBuffer *input = [NXEditBuffer new];
+  NSRange implicit = NSMakeRange(NSNotFound, 0), zero = NSMakeRange(0, 0);
+  NSString *text = nxSingleLine(@"京\r\ne\u0301");
+  CHECK([text isEqual:@"京e\u0301"]);
+  CHECK([input replace:implicit with:text mark:NO selection:zero]);
+  CHECK([input step:NO] == 1);
+  [input move:1 extend:YES];
+  CHECK(NSEqualRanges(input.selection, NSMakeRange(1, 2)));
+  CHECK(![input replace:implicit with:@"あ" mark:YES selection:NSMakeRange(9, 2)]);
+  CHECK(input.cursor == 2 && ![input restore:NO]);
+  CHECK([input replace:implicit with:@"" mark:YES selection:zero]);
+  CHECK([input.text isEqual:@"京"] && [input restore:NO]);
+  CHECK([input.text isEqual:text] && input.cursor == 1 && input.anchor == 3);
+  CHECK([input restore:YES] && [input.text isEqual:@"京"]);
+  [input reset:@"大阪"];
+  CHECK(![input restore:NO] && ![input restore:YES] && !input.marked.length);
+  puts("PASS single-line edit states");
 }
 
 static void inputStates(void) {
@@ -34,6 +55,7 @@ static void inputStates(void) {
 int main(void) {
   @autoreleasepool {
     inputStates();
+    editStates();
     NXTree *s = [NXTree new];
     ui_attach(s, 1);
     __weak NXElement *removed;

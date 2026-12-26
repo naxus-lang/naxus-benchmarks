@@ -59,11 +59,19 @@ def main():
             '-I', sdk / 'runtime', HERE / 'probe.m', module,
             sdk / 'lib' / ('libnaxus_desktop_debug.a' if opt == '0' else 'libnaxus_desktop.a'),
             '-o', probe, cwd=out)
-        log = run(probe, cwd=out)
+        log = run(probe, cwd=out, env=dict(os.environ, NX_UI_PAINT_STAGE='3'))
         (out / ('focus-' + opt + '.log')).write_text(log)
         for check in ('isolated history', 'copy, cancellation and insertion', 'focus'):
             assert 'PASS ' + check in log, check
             print('O' + opt, 'PASS', check, flush=True)
+        for buttons in ('', '1'):
+            env = dict(os.environ, NX_UI_PAINT_STAGE='4')
+            if buttons:
+                env['NX_TEST_BUTTON_TAB'] = buttons
+            log = run(probe, cwd=out, env=env)
+            (out / f'custom-{opt}-{buttons or "default"}.log').write_text(log)
+            assert 'PASS isolated history' in log and 'PASS independent selection' in log
+            print('O' + opt, 'PASS custom history, selection, IME, focus', buttons or 'default')
         env = dict(os.environ, NX_UI_PAINT_STAGE='3', NX_TEST_BUTTON_TAB='1')
         log = run(probe, cwd=out, env=env)
         (out / ('buttons-' + opt + '.log')).write_text(log)

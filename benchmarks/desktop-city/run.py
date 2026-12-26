@@ -191,7 +191,7 @@ def main():
             sdk / 'lib' / ('libnaxus_desktop_debug.a' if opt == '0' else 'libnaxus_desktop.a'),
             '-o', driver, cwd=out)
         presses = []
-        for stage in range(4):
+        for stage in range(5):
             env = dict(os.environ, NX_UI_PAINT_STAGE=str(stage))
             log = run(driver, cwd=out, env=env)
             (out / f'{profile}-{stage}.log').write_text(log)
@@ -199,17 +199,18 @@ def main():
             presses.append(next(line for line in log.splitlines() if line.startswith('AX ')))
             print(profile, 'paint stage', stage, 'PASS', flush=True)
         assert len(set(presses[:3])) == 1 and presses[0].endswith('delta 1'), presses
-        assert presses[3] == 'AX NXActionView pressed 1 delta 1', presses
+        assert presses[4] == presses[3] == 'AX NXActionView pressed 1 delta 1', presses
         assert 'PASS button events' in log
         print(presses[3])
         print(presses[0])
         print(next(line for line in log.splitlines() if line.startswith('1000 rows')))
-        repeated = run(driver, cwd=out, env=dict(os.environ, NX_CITY_REPEAT='1', NX_UI_PAINT_STAGE='3'))
-        (out / f'{profile}-repeat.log').write_text(repeated)
-        assert '15 repeated closures ok' in repeated
-        live, limit = retained(repeated), retained(reference)
-        assert all(a <= b for a, b in zip(live, limit)), (live, limit)
-        print(profile, 'detached fields', live, 'AppKit', limit, flush=True)
+        for stage in (3, 4):
+            repeated = run(driver, cwd=out, env=dict(os.environ, NX_CITY_REPEAT='1', NX_UI_PAINT_STAGE=str(stage)))
+            (out / f'{profile}-repeat-{stage}.log').write_text(repeated)
+            assert '15 repeated closures ok' in repeated
+            live, limit = retained(repeated), retained(reference)
+            assert all(a <= b for a, b in zip(live, limit)), (live, limit)
+            print(profile, stage, 'detached fields', live, 'AppKit', limit, flush=True)
         print(profile, 'PASS generated event, sync/flush, lifetime, reentry', flush=True)
     before = digest(exe)
     page = folder / 'features/search/search.html'

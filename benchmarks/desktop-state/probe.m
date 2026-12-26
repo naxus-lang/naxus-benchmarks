@@ -57,7 +57,17 @@ static void record(NXScreen *s, NSString *phase) {
   [order removeAllObjects];
 }
 static void edit(NXScreen *s, NSString *word) {
-  NSTextField *f = (id)find(s, 4, nil).control;
+  NSControl *f = find(s, 4, nil).control;
+  if ([f isKindOfClass:NXLineInput.class]) {
+    NXLineInput *input = (id)f;
+    if ([input.stringValue isEqual:word])
+      [s changed:input]; // Match the explicit duplicate input in the Web trace.
+    else {
+      [input selectAll:nil];
+      [input insertText:word replacementRange:NSMakeRange(NSNotFound, 0)];
+    }
+    return;
+  }
   CHECK(f);
   f.stringValue = word;
   [NSNotificationCenter.defaultCenter postNotificationName:NSControlTextDidChangeNotification object:f];

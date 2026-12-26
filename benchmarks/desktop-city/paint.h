@@ -71,7 +71,7 @@ static void pixels(NXScreen *s) {
 }
 
 static void longList(NXScreen *s, int slot, NSArray *old) {
-  if (expectedStage() != 3)
+  if (expectedStage() < 3)
     return;
   NSMutableArray *many = [NSMutableArray new];
   for (int i = 0; i < 1000; ++i)

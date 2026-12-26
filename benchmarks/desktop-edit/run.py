@@ -40,17 +40,30 @@ def browser(web, profile):
 
 def build(out, profile, mode):
     driver = out / (mode + '-' + profile)
-    flags = [] if mode == 'standard' else ['-DCUSTOM', HERE.parent / 'desktop-graphics/surface.m']
+    flags = ['-DCUSTOM'] if mode == 'custom' else []
     if mode == 'manual':
         flags.append('-DMANUAL')
     run('/usr/bin/clang', '-fobjc-arc', '-fmodules', f'-fmodules-cache-path={out}/modules',
         '-Wall', '-Wextra', '-Werror', '-Wno-override-module',
         '-O0' if profile == 'debug' else '-O2', *flags,
-        '-I', Path(os.environ['NAXUS_SDK']) / 'runtime', HERE / 'probe.m',
+        '-I', Path(os.environ['NAXUS_SDK']) / 'runtime', HERE / ('archive.m' if mode == 'archive' else 'probe.m'),
         out / 'desktop.ll',
         Path(os.environ['NAXUS_SDK']) / 'lib' / ('libnaxus_desktop_debug.a' if profile == 'debug' else 'libnaxus_desktop.a'),
         '-o', driver, cwd=out)
     return driver
+
+
+def archive_check(out, profile):
+    driver = build(out, profile, 'archive')
+    env = os.environ.copy()
+    env.pop('NX_UI_PAINT_STAGE', None)
+    for stage in ('default', '4'):
+        if stage == '4':
+            env['NX_UI_PAINT_STAGE'] = stage
+        log = run(driver, cwd=out, env=env)
+        (out / f'archive-{profile}-{stage}.log').write_text(log)
+        assert 'PASS SDK archive' in log
+        print(profile, stage, 'PASS SDK archive', flush=True)
 
 
 def main():
@@ -73,9 +86,10 @@ def main():
         (out / (profile + '.json')).write_text(json.dumps(samples, ensure_ascii=False))
         expected = samples['settled']
         assert samples['composing'] == ['おおさか', 2]
+        archive_check(out, profile)
         for mode in ('standard', 'custom'):
             driver = build(out, profile, mode)
-            log = run(driver, cwd=out)
+            log = run(driver, cwd=out, env=dict(os.environ, NX_UI_PAINT_STAGE='4' if mode == 'custom' else '3'))
             driver.with_suffix('.log').write_text(log)
             actual = [json.loads(line[7:]) for line in log.splitlines() if line.startswith('sample ')]
             assert actual == expected and len(actual) == 11, (actual, expected)

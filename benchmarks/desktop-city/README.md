@@ -7,13 +7,13 @@ export NAXUS_SDK=/absolute/path/to/development-sdk
 python3 -B benchmarks/desktop-city/run.py --diagnostics
 python3 -B benchmarks/desktop-city/run.py
 python3 -B benchmarks/desktop-city/run.py --manual
-NX_UI_PAINT_STAGE=3 python3 -B benchmarks/desktop-city/run.py --manual
+NX_UI_PAINT_STAGE=4 python3 -B benchmarks/desktop-city/run.py --manual
 ```
 
-自動試験は同じ生成コードで標準表示、背景と固定ラベル、結果行まで、ボタンまでの順に照合します。手動起動では未指定または 0 が標準表示、1・2・3 で順に描画範囲が広がります。段階 3 ではボタンの操作も独自の経路に移ります。標準入力は維持します。
+自動試験は同じ生成コードで標準表示、背景と固定ラベル、結果行まで、ボタンまで、単一行入力までの順に照合します。手動起動では未指定または 0 が標準表示、1・2・3 で順に描画範囲が広がります。段階 3 ではボタンの操作も独自の経路に移ります。段階 4 で [独自の単一行入力](../desktop-edit/README.md) を使います。段階 3・4 の各 15 回の開閉で編集欄の残存数を比較し、段階 4 では行、編集状態、描画器と保持した帯の解放も確認します。
 
 - [ボタンの操作](events.h) では試験窓に合成イベントを送り、ホバー、押下、範囲外の解放、再進入、Escape、窓の非アクティブ化、キーの反復と重複した解放、Tab と Shift＋Tab、変換中の作動抑止を検査します。システム設定は変更しません。
-- 支援機能の位置判定で得た対象に作動を 1 回要求し、クリアの Action が 1 回増えることを検査します。標準セルが NO を返しても再送しません。段階 3 では NXActionView が YES を返し、計測用の NSButton に配送先がないこと、標準表示への復帰や終了後に古い接続が残らないことも確かめます。VoiceOver の読み上げはこの検査に含みません。
+- 支援機能の位置判定で得た対象に作動を 1 回要求し、クリアの Action が 1 回増えることを検査します。標準セルが NO を返しても再送しません。段階 3・4 では NXActionView が YES を返し、計測用の NSButton に配送先がないこと、標準表示への復帰や終了後に古い接続が残らないことも確かめます。VoiceOver の読み上げはこの検査に含みません。
 
 - [描画の照合](paint.h) は全面描画と実窓の IOSurface を比較し、標準部品のマスクと文字の有無も調べます。1,000 行の試験は生成されたアプリの結果配列を試験内で置換します。行の可視数、先頭行の更新帯数と再利用数を表示します。全行の生成・配置時間は測りません。
 - 同じ SDK で `NX_UI_PAINT_STAGE=3 python3 -B benchmarks/desktop-css/run.py` を実行すると、スクロール前後のボタン背景色とクリップも実画素で照合します。

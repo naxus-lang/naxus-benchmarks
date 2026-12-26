@@ -166,9 +166,10 @@ def main():
             '-I', sdk / 'runtime', HERE / 'probe.m', module,
             sdk / 'lib' / ('libnaxus_desktop_debug.a' if opt == '0' else 'libnaxus_desktop.a'),
             '-o', driver, cwd=out)
-        log = run(driver, cwd=out)
-        (out / (profile + '.log')).write_text(log)
-        compare(log, oracle)
+        for stage in (3, 4):
+            log = run(driver, cwd=out, env=dict(os.environ, NX_UI_PAINT_STAGE=str(stage)))
+            (out / f'{profile}-{stage}.log').write_text(log)
+            compare(log, oracle)
         print(profile, 'PASS Web and Native, sibling events and teardown', flush=True)
 
 

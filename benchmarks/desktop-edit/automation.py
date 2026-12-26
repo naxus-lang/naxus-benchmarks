@@ -1,6 +1,7 @@
 """Prepare examples and run the independent Desktop CLI with their scenarios."""
 import argparse
 import json
+import os
 from pathlib import Path
 import runpy
 import subprocess
@@ -22,10 +23,11 @@ def main():
     if args.ime:
         flags.append('--ime')
 
-    def test(name, project, script, adapter=()):
+    def test(name, project, script, stage):
         log = out / (name + '.jsonl')
         with log.open('w') as stream:
-            status = subprocess.run([sys.executable, '-B', CLI, project, script, *flags, *adapter],
+            status = subprocess.run([sys.executable, '-B', CLI, project, script, *flags],
+                                    env=dict(os.environ, NX_UI_PAINT_STAGE=str(stage)),
                                     stdout=stream, timeout=90)
         records = [json.loads(line) for line in log.read_text().splitlines()]
         if status.returncode or not records or records[-1] != {'event': 'closed', 'ok': True}:
@@ -37,17 +39,23 @@ def main():
 
     native, _ = runpy.run_path(str(HERE.parent / 'desktop-state/run.py'))['example'](out)
     scenario = HERE / ('ime.jsonl' if args.ime else 'search.jsonl')
-    standard = test('standard', native, scenario)
-    custom = test('custom', native, scenario, ['--input-header', HERE / 'SearchField.h',
-                                              '--source', HERE.parent / 'desktop-graphics/surface.m'])
-    if standard != custom:
-        raise SystemExit(f'Action counts differ: {standard} vs {custom}')
+    def compare(project, script, prefix=''):
+        results = {}
+        for stage, name in [(3, 'standard'), (4, 'custom')]:
+            try:
+                results[name] = test(prefix + name, project, script, stage)
+            except SystemExit as error:
+                print(error, file=sys.stderr)
+        if len(results) != 2 or results['standard'] != results['custom']:
+            raise SystemExit(f'Incomplete or different Action counts: {results}')
+
+    compare(native, scenario)
     if not args.ime:
         focus = HERE.parent / 'desktop-focus'
         folder = out / 'two-fields'
         folder.mkdir()
         native, _ = runpy.run_path(str(focus / 'run.py'))['example'](folder)
-        test('focus', native, focus / 'focus.jsonl')
+        compare(native, focus / 'focus.jsonl', 'focus-')
 
 
 if __name__ == '__main__':

@@ -70,12 +70,12 @@ static void tab(NSWindow *window, BOOL reverse) {
         context:nil characters:key charactersIgnoringModifiers:key isARepeat:NO keyCode:48]];
 }
 
-static NXFieldEditor *focused(NXScreen *s, NSTextField *field) {
-  NXFieldEditor *e = (id)field.currentEditor;
+static id focused(NXScreen *s, NSControl *field) {
+  id e = [field isKindOfClass:NXLineInput.class] ? (id)field : field.currentEditor;
   CHECK(e && e == s.window.firstResponder);
   return e;
 }
-static void traverse(NXScreen *s, NSTextField *from, NSTextField *to, BOOL back) {
+static void traverse(NXScreen *s, NSControl *from, NSControl *to, BOOL back) {
   (void)focused(s, from);
   NSView *v = from;
   for (NSUInteger i = 0; i < s.focusOrder.count; ++i) {
@@ -150,6 +150,58 @@ static FocusDrag *selectionDrag(NXFieldEditor *source, NSPoint drop) {
   return drag;
 }
 
+static BOOL historyAvailable(id editor, BOOL redo) {
+  if ([editor isKindOfClass:NXLineInput.class]) {
+    NXEditBuffer *buffer = ((NXLineInput *)editor).row.buffer;
+    return (redo ? buffer.future : buffer.past).count != 0;
+  }
+  NSUndoManager *history = ((NXFieldEditor *)editor).history;
+  return redo ? history.canRedo : history.canUndo;
+}
+
+static void customSelection(NXScreen *s, NXLineInput *query, NXLineInput *memo) {
+  NSRange missing = NSMakeRange(NSNotFound, 0);
+  [memo insertText:@"京都 Kyoto" replacementRange:missing];
+  [s flush];
+  [memo moveToBeginningOfLine:nil];
+  [memo moveRightAndModifySelection:nil];
+  [memo moveRightAndModifySelection:nil];
+  NSRange saved = NSMakeRange(0, 2);
+  CHECK(NSEqualRanges(memo.selectedRange, saved));
+  traverse(s, memo, query, YES);
+  [query setMarkedText:@"きょう" selectedRange:NSMakeRange(3, 0) replacementRange:missing];
+  [s.window setContentSize:NSMakeSize(460, 460)];
+  CHECK(query.hasMarkedText && !memo.hasMarkedText && NSEqualRanges(memo.selectedRange, saved));
+  [query setMarkedText:@"" selectedRange:NSMakeRange(0, 0) replacementRange:missing];
+  traverse(s, query, memo, NO);
+  [memo setMarkedText:@"おおさか" selectedRange:NSMakeRange(4, 0) replacementRange:missing];
+  CHECK(!query.hasMarkedText && memo.hasMarkedText && !actions);
+  NSNumber *owner = @(query.part.owner);
+  [s send:NXDetach part:nil value:owner];
+  CHECK(!query.window && !query.row && !query.target && !query.nextKeyView);
+  [query insertText:@"stale" replacementRange:missing];
+  [s send:NXAttach part:nil value:owner];
+  [s send:NXRender part:nil value:nil];
+  CHECK(s.focusOrder.count == 5 && s.focusOrder[0] != query && focused(s, memo) == memo);
+  CHECK(memo.hasMarkedText && [memo.stringValue isEqual:@"おおさか Kyoto"]);
+  [memo insertText:@"大阪" replacementRange:missing];
+  [s flush];
+  checkText(s, @"", @"大阪 Kyoto");
+  [memo undo:nil];
+  [s flush];
+  checkText(s, @"", @"京都 Kyoto");
+  CHECK(NSEqualRanges(memo.selectedRange, saved) && !actions);
+  traverse(s, memo, s.focusOrder[0], YES);
+  NXLineInput *replacement = (id)s.focusOrder[0];
+  CHECK(!historyAvailable(replacement, NO) && !historyAvailable(replacement, YES));
+  [replacement setMarkedText:@"あ" selectedRange:NSMakeRange(1, 0) replacementRange:missing];
+  [s.window performClose:nil];
+  CHECK(s.closing && !s.window && !s.focusOrder && !s.parts.count && !actions);
+  CHECK(!memo.row && !replacement.row && !s.pending.count && !s.subscriptions.count && !s.outputs.count);
+  puts("PASS independent selection, composition, detach and close");
+  puts("PASS focus");
+}
+
 static void exercise(NXScreen *s) {
   CHECK(s.focusOrder.count == 5);
   if (getenv("NX_TEST_BUTTON_TAB")) {
@@ -158,8 +210,10 @@ static void exercise(NXScreen *s) {
     CHECK(s.focusOrder[0].nextValidKeyView == s.focusOrder[1]);
     CHECK(s.focusOrder[2].previousValidKeyView == s.focusOrder[1]);
   }
-  NSTextField *search = (id)s.focusOrder[0], *memo = (id)s.focusOrder[2];
-  CHECK([search isKindOfClass:NSTextField.class] && [memo isKindOfClass:NSTextField.class]);
+  NSControl *search = s.focusOrder[0], *memo = s.focusOrder[2];
+  BOOL custom = s.canvas.stage == 4;
+  Class expected = custom ? NXLineInput.class : NSTextField.class;
+  CHECK([search isKindOfClass:expected] && [memo isKindOfClass:expected]);
   CHECK(s.window.initialFirstResponder == search);
   for (int i = 0; i < 5; ++i)
     CHECK(s.focusOrder[i].nextKeyView == s.focusOrder[(i + 1) % 5]);
@@ -170,13 +224,13 @@ static void exercise(NXScreen *s) {
   traverse(s, memo, search, NO);
   CHECK(actions == 0);
   // Neither the selection nor composition should migrate on layout.
-  NXFieldEditor *editor = focused(s, search);
+  id editor = focused(s, search);
   NSRange missing = NSMakeRange(NSNotFound, 0);
   [editor setMarkedText:@"きょう" selectedRange:NSMakeRange(3, 0) replacementRange:missing];
-  CHECK(editor.hasMarkedText && !actions);
+  CHECK([editor hasMarkedText] && !actions);
   [s.window setContentSize:NSMakeSize(535, 490)];
   [s send:NXRender part:nil value:nil];
-  CHECK(editor == focused(s, search) && editor.hasMarkedText);
+  CHECK(editor == focused(s, search) && [editor hasMarkedText]);
   int protected = 0;
   for (NSMenuItem *item in [NSApp.mainMenu itemWithTitle:@"編集"].submenu.itemArray)
     if ([@[@"a", @"x", @"c", @"v", @"z"] containsObject:item.keyEquivalent.lowercaseString]) {
@@ -186,28 +240,28 @@ static void exercise(NXScreen *s) {
   CHECK(protected == 6);
   [editor setMarkedText:@"" selectedRange:NSMakeRange(0, 0) replacementRange:missing];
   [s flush];
-  CHECK(!editor.hasMarkedText && !actions);
+  CHECK(![editor hasMarkedText] && !actions);
   checkText(s, @"", @"");
   // Repro: a two-character undo range used to hit a one-character field.
   [editor insertText:@"京" replacementRange:missing];
   [s flush];
   traverse(s, search, memo, NO);
-  NXFieldEditor *other = focused(s, memo);
+  id other = focused(s, memo);
   [other insertText:@"大阪" replacementRange:missing];
   [s flush];
   checkText(s, @"京", @"大阪");
-  CHECK(actions == 1 && editor != other && editor.history != other.history);
+  CHECK(actions == 1 && editor != other && historyAvailable(editor, NO) && historyAvailable(other, NO));
   traverse(s, memo, search, YES);
-  CHECK(editor == focused(s, search) && editor.undoManager.canUndo);
+  CHECK(editor == focused(s, search) && historyAvailable(editor, NO));
   [editor undo:nil];
   [s flush];
   checkText(s, @"", @"大阪");
-  CHECK(actions == 2 && editor.undoManager.canRedo);
+  CHECK(actions == 2 && historyAvailable(editor, YES));
   traverse(s, search, memo, NO);
   [other undo:nil];
   [s flush];
   checkText(s, @"", @"");
-  CHECK(actions == 2 && other.undoManager.canRedo);
+  CHECK(actions == 2 && historyAvailable(other, YES));
   traverse(s, memo, search, YES);
   [editor redo:nil];
   [s flush];
@@ -220,20 +274,24 @@ static void exercise(NXScreen *s) {
   [s.focusOrder[3] performClick:nil];
   [s flush];
   checkText(s, @"大阪", @"大阪");
-  CHECK(actions == 4 && !editor.history.canUndo && !editor.history.canRedo);
-  CHECK(focused(s, memo) == other && other.undoManager.canUndo);
+  CHECK(actions == 4 && !historyAvailable(editor, NO) && !historyAvailable(editor, YES));
+  CHECK(focused(s, memo) == other && historyAvailable(other, NO));
   [other undo:nil];
   [s flush];
   checkText(s, @"大阪", @"");
-  CHECK(actions == 4 && other.undoManager.canRedo);
+  CHECK(actions == 4 && historyAvailable(other, YES));
   traverse(s, memo, search, YES);
   [s.focusOrder[4] performClick:nil];
   [s flush];
   checkText(s, @"", @"");
-  CHECK(actions == 5 && !editor.history.canUndo && other.history.canRedo);
+  CHECK(actions == 5 && !historyAvailable(editor, NO) && historyAvailable(other, YES));
   actions = 0;
   puts("PASS isolated history");
   traverse(s, search, memo, NO);
+  if (custom) {
+    customSelection(s, (id)search, (id)memo);
+    return;
+  }
   NXFieldEditor *note = focused(s, memo);
   [note insertText:@"京都 Kyoto" replacementRange:missing];
   [s flush];

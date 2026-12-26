@@ -70,12 +70,25 @@ static NSArray<NXPart *> *parts(NXScreen *s, int kind) {
   }];
 }
 #include "paint.h"
-static NSTextField *box(NXScreen *s) {
-  return (NSTextField *)parts(s, 4).firstObject.control;
+static NSControl *box(NXScreen *s) {
+  return parts(s, 4).firstObject.control;
+}
+static id<NSTextInputClient> activeInput(NXScreen *s) {
+  NSControl *f = box(s);
+  return (id)(s.window.firstResponder == f ? (id)f : f.currentEditor);
 }
 static void edit(NXScreen *s, NSString *text) {
-  NSTextField *f = box(s);
+  NSControl *f = box(s);
   [s.window makeFirstResponder:f];
+  if ([f isKindOfClass:NXLineInput.class]) {
+    NXLineInput *input = (id)f;
+    [input selectAll:nil];
+    [input insertText:text replacementRange:NSMakeRange(NSNotFound, 0)];
+    [input moveToBeginningOfLine:nil];
+    if (text.length)
+      [input moveRightAndModifySelection:nil];
+    return;
+  }
   NSTextView *e = (NSTextView *)f.currentEditor;
   CHECK(e);
   e.string = text;
@@ -135,8 +148,8 @@ static void reset(void) {
 }
 static void record(NSString *phase) {
   pixels(screen);
-  NSTextField *f = box(screen);
-  NSText *e = f.currentEditor;
+  NSControl *f = box(screen);
+  id<NSTextInputClient> e = activeInput(screen);
   NSArray<NXPart *> *labels = parts(screen, 2);
   CHECK(labels.count >= 2);
   if (![snapshot()[2] intValue] && [phase isEqual:@"flush"])
@@ -254,6 +267,15 @@ static void watch(NXScreen *s) {
   for (NXElement *node in s.elements.allValues)
     [liveElements addObject:node];
   [liveScopes addObject:s];
+  if (expectedStage() == 4) {
+    CHECK([box(s) isKindOfClass:NXLineInput.class]);
+    NXTextLine *line = ((NXLineInput *)box(s)).row;
+    CHECK(line.graphics.retainedBands && line.image.contents);
+    [resources addObject:line];
+    [resources addObject:line.buffer];
+    [resources addObject:line.graphics];
+    [resources addObject:line.graphics.retainedBands];
+  }
   [liveFields addObject:box(s)];
   [liveWindows addObject:s.window];
 }
@@ -264,7 +286,7 @@ static void verifyDetached(void) {
   CHECK(!liveWindows.allObjects.count && !liveScopes.allObjects.count);
   CHECK(!liveElements.allObjects.count && !resources.allObjects.count);
   for (NSTextField *f in liveFields.allObjects) {
-    CHECK(!f.stringValue.length && !f.window && !f.superview && !f.delegate &&
+    CHECK(!f.stringValue.length && !f.window && !f.superview && (![f isKindOfClass:NSTextField.class] || !f.delegate) &&
           !f.target && !f.action && !f.currentEditor && !f.nextKeyView);
   }
 }
@@ -363,7 +385,7 @@ static void extra(void) {
   [screen.window makeKeyAndOrderFront:nil];
   edit(screen, @"京");
   [screen flush];
-  if (expectedStage() == 3) {
+  if (expectedStage() >= 3) {
     buttonEvents(screen);
     edit(screen, @"京");
     [screen flush];
@@ -374,7 +396,8 @@ static void extra(void) {
   [screen flush];
   NSInteger before = actions;
   reset();
-  edit(screen, @"京");
+  // Inject a duplicate notification even if the editor suppresses no-op edits.
+  [screen changed:box(screen)];
   [screen flush];
   CHECK(actions == before + 1 && !evaluations && !order.count);
   CHECK(!(writes[0] || writes[1] || writes[2] || writes[3]));
@@ -404,8 +427,8 @@ static void extra(void) {
   CHECK(row == parts(screen, 6).firstObject.control);
   CHECK([box(other).stringValue isEqual:@""] && parts(other, 6).count == 3);
   // The unstyled path and the CSS panels use the same geometry.
-  NSTextField *field = box(screen);
-  NSText *editor = field.currentEditor;
+  NSControl *field = box(screen);
+  id<NSTextInputClient> editor = activeInput(screen);
   NSRange selection = editor.selectedRange;
   NSArray *bindings = [screen.subscriptions copy];
   CHECK(editor && bindings.count == 4);
@@ -443,7 +466,7 @@ static void extra(void) {
   [screen.window setContentSize:NSMakeSize(460, 460)];
   geometry(screen);
   pixels(screen);
-  CHECK(box(screen) == field && field.currentEditor == editor &&
+  CHECK(box(screen) == field && activeInput(screen) == editor &&
         NSEqualRanges(editor.selectedRange, selection) &&
         [bindings isEqual:screen.subscriptions]);
   ui_set(screen, key.intValue, old);
@@ -465,7 +488,7 @@ static void extra(void) {
   edit(screen, @"東京");
   [screen flush];
   CHECK(actions == before + 2 && [snapshot()[0] isEqual:@"大阪"]);
-  if (expectedStage() == 3) {
+  if (expectedStage() >= 3) {
     // Simulate a lost device on the independent window.
     NXActionView *replaced = (id)parts(other, 5).lastObject.control;
     NXMacGraphics *g = other.canvas.graphics;
@@ -503,7 +526,7 @@ static void extra(void) {
   ui_action(screen, replay, payload);
   CHECK([snapshot()[0] isEqual:@"京"] && !order.count && !screen.pending.count);
   CHECK(!screen.parts.count && !screen.queue.count);
-  if (expectedStage() == 3) {
+  if (expectedStage() >= 3) {
     before = actions;
     CHECK(![clear accessibilityPerformPress]);
     [clear performClick:nil];

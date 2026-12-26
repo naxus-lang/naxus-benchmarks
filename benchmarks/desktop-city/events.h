@@ -71,14 +71,14 @@ static void buttonEvents(NXScreen *s) {
   before = actions;
   [w sendEvent:keyEvent(w, @" ", YES, NO)];
   [w sendEvent:keyEvent(w, @"\t", YES, NO)];
-  CHECK(!state.focused && !state.pressed && box(s).currentEditor == w.firstResponder);
+  CHECK(!state.focused && !state.pressed && activeInput(s) == (id)w.firstResponder);
   NXActionView *first = (id)parts(s, 5).firstObject.control;
   CHECK([w makeFirstResponder:first] && first.part.buttonState.focused);
   [w sendEvent:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint
       modifierFlags:NSEventModifierFlagShift timestamp:0 windowNumber:w.windowNumber
       context:nil characters:@"\x19" charactersIgnoringModifiers:@"\t" isARepeat:NO keyCode:48]];
-  CHECK(!first.part.buttonState.focused && box(s).currentEditor == w.firstResponder);
-  NXFieldEditor *editor = (id)box(s).currentEditor;
+  CHECK(!first.part.buttonState.focused && activeInput(s) == (id)w.firstResponder);
+  id<NSTextInputClient> editor = activeInput(s);
   [editor setMarkedText:@"きょう" selectedRange:NSMakeRange(3, 0)
        replacementRange:NSMakeRange(NSNotFound, 0)];
   CHECK(editor.hasMarkedText);
