@@ -1,0 +1,1 @@
+extern "C" function nx_layout(minimum: CInt, inset: CInt, gap: CInt, sidebar: CInt, detail: CInt, handle: CInt, small: CInt, large: CInt, note: CStr): CInt;

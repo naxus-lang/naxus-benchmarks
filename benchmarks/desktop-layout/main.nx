@@ -1,0 +1,16 @@
+import { nx_layout } from "./host.nx";
+
+class App {
+  run() {
+    // In points. Reserve two outer insets and the split handle at minimum width.
+    let inset = 16;
+    let sidebar = 148;
+    let detail = 300;
+    let handle = 12;
+    let minimum = sidebar + detail + handle + inset * 2;
+    let status = nx_layout(CInt(minimum), CInt(inset), CInt(8), CInt(sidebar),
+      CInt(detail), CInt(handle), CInt(10000), CInt(1000000), "東京 Tokyo から大阪 Osaka へ。");
+    if (int(status) != 0) { return 1.0; }
+    return 0.0;
+  }
+}
