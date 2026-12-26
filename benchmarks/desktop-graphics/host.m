@@ -23,6 +23,9 @@ int nx_run(const char *text) {
   @autoreleasepool {
     CHECK(rows == Rows && frames == Frames);
     replacement = [[NSString alloc] initWithUTF8String:text];
+#ifdef NX_GRAPHICS_SDK
+    verify();
+#else
     NSDictionary *env = NSProcessInfo.processInfo.environment;
     NSString *test = env[@"NX_TEST"] ?: @"verify";
     if ([test isEqual:@"verify"])
@@ -33,6 +36,7 @@ int nx_run(const char *text) {
              [@[ @"A", @"B", @"C", @"D", @"E" ] containsObject:m]));
       windowTest([m characterAtIndex:0], test);
     }
+#endif
     for (int i = 0; i < Rows; i++)
       labels[i] = nil;
     replacement = nil;
