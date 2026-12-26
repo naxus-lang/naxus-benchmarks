@@ -4,6 +4,8 @@ static int actions;
 #define NX_UI_TRACE(scope, kind, index) do { if (!strcmp(kind, "action")) ++actions; } while (0)
 #import "naxus_desktop.m"
 #include "../desktop-city/check.h"
+#include "../desktop-city/geometry.h"
+#include "measure.h"
 
 static int rowCount(NXScreen *screen) {
   int rows = 0;
@@ -156,10 +158,12 @@ static void verifyViewport(NXScreen *s, NSTextField *field, NSButton *button,
     CHECK(!hitsButton(root, button, 8));
     [scroll.contentView scrollToPoint:NSMakePoint(0, 38)];
     [scroll reflectScrolledClipView:scroll.contentView];
+    geometry(s);
     CHECK(NSHeight(NSIntersectionRect(button.bounds, button.visibleRect)) == 16);
     CHECK(hitsButton(root, button, 8) && !hitsButton(root, button, 24));
     [scroll.contentView scrollToPoint:NSMakePoint(0, 54)];
     [scroll reflectScrolledClipView:scroll.contentView];
+    geometry(s);
     CHECK(NSHeight(NSIntersectionRect(button.bounds, button.visibleRect)) == 32 && hitsButton(root, button, 24));
     CHECK(NSHeight(NSIntersectionRect(field.bounds, field.visibleRect)) == 0);
     [s send:NXRender part:nil value:nil];
@@ -170,12 +174,17 @@ static void verifyViewport(NXScreen *s, NSTextField *field, NSButton *button,
     CHECK(NSHeight(NSIntersectionRect(button.bounds, button.visibleRect)) == 24);
     CHECK(hitsButton(root, button, 20) && !hitsButton(root, button, 28));
   }
+  if (scrollable && scroll.hasVerticalScroller)
+    scroll.scrollerStyle = NSScrollerStyleLegacy;
   for (NSNumber *width in @[@600, @340, @800, @600]) {
     [s.window setContentSize:NSMakeSize(width.doubleValue, 460)];
     [s.window displayIfNeeded];
+    geometry(s);
     NSView *panel = scrollable ? scroll : doc;
     CHECK(NSMinX(panel.frame) == 16 && NSWidth(panel.frame) == width.doubleValue - 32);
     CHECK(NSWidth(field.frame) == NSWidth(doc.frame));
+    if (scrollable && scroll.hasVerticalScroller)
+      CHECK(NSWidth(doc.frame) == scroll.contentSize.width && NSWidth(doc.frame) < NSWidth(panel.frame));
     CHECK(field.currentEditor == editor && [editor.string isEqual:@"京"]);
     CHECK(NSEqualRanges(editor.selectedRange, NSMakeRange(0, 1)));
     CHECK([bindings isEqual:s.subscriptions]);
@@ -191,12 +200,14 @@ static void verifyViewport(NXScreen *s, NSTextField *field, NSButton *button,
     [editor setMarkedText:@"あ" selectedRange:NSMakeRange(1, 0) replacementRange:implicit];
     [scroll.contentView scrollToPoint:NSMakePoint(0, 54)];
     [s.window setContentSize:NSMakeSize(460, 460)];
+    geometry(s);
     CHECK(field.currentEditor == editor && editor.hasMarkedText && actions == before);
     [scroll.contentView scrollToPoint:NSZeroPoint];
     [editor setMarkedText:@"" selectedRange:NSMakeRange(0, 0) replacementRange:implicit];
     CHECK(!editor.hasMarkedText && actions == before && [editor.string isEqual:@"京"]);
     [scroll.contentView scrollToPoint:NSZeroPoint];
     [scroll reflectScrolledClipView:scroll.contentView];
+    geometry(s);
     CHECK(NSHeight(NSIntersectionRect(field.bounds, field.visibleRect)) == 36 && !hitsButton(root, button, 8));
   }
   puts("PASS viewport, clipping, resize, selection and subscriptions");
@@ -205,6 +216,11 @@ static void verifyViewport(NXScreen *s, NSTextField *field, NSButton *button,
 static void verify(void) {
   NXApplication *app = (id)NSApp.delegate;
   NXScreen *s = app.screens.firstObject;
+  NSString *variant = NSProcessInfo.processInfo.environment[@"NX_VARIANT"];
+  if ([variant isEqual:@"measure"]) {
+    measured(s);
+    return;
+  }
   NSTextField *field = nil;
   NSButton *button = nil, *clear = nil;
   for (NXPart *part in s.parts.allValues) {
@@ -231,7 +247,7 @@ static void verify(void) {
   [s flush];
   NSArray *bindings = [s.subscriptions copy];
   CHECK(bindings.count == 4);
-  NSString *variant = NSProcessInfo.processInfo.environment[@"NX_VARIANT"];
+  geometry(s);
   if ([@[@"scroll", @"clip", @"fit", @"forced"] containsObject:variant])
     verifyViewport(s, field, button, variant);
   else {
@@ -242,6 +258,7 @@ static void verify(void) {
     for (NSNumber *width in widths) {
       [s.window setContentSize:NSMakeSize(width.doubleValue, 460)];
       [s.window displayIfNeeded];
+      geometry(s);
       NSView *view = s.window.contentView;
       CHECK(NSMinX(field.frame) == 16 && NSHeight(button.frame) == 32);
       if (column) {

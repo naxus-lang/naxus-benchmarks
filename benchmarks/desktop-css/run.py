@@ -10,6 +10,31 @@ sys.path.insert(0, str(HERE.parent / 'desktop-city'))
 from run import SOURCE, digest, prepare, run
 
 
+def measured_example(folder):
+    shutil.copyfile(HERE / 'measure.html', folder / 'search-input.html')
+    child = folder / 'search-input-component.nx'
+    child.write_text(child.read_text().replace('  count: int', '''  hint: string = "都市を検索";
+  caption: string = "確認";
+
+  english(): void {
+    this.hint = "Enter a city name and check the number of matching cities before you continue.";
+    this.caption = "Check result count";
+  }
+
+  count: int'''))
+    root = folder / 'search-component.nx'
+    root.write_text(root.read_text().replace('  clear():', '''  reverse(): void {
+    let cities = new List<City> {};
+    cities.add(new City { id: 2, name: "京都" });
+    cities.add(new City { id: 1, name: "東京" });
+    this.results = cities;
+  }
+
+  clear():'''))
+    page = folder / 'search.html'
+    page.write_text(page.read_text() + '<button type="button" (click)="reverse()">並べ替え</button>\n')
+
+
 def main():
     if not __debug__:
         raise RuntimeError('Python assertions required')
@@ -20,6 +45,14 @@ def main():
     run('shasum', '-a', '256', '--check', '--quiet', 'SHA256SUMS', cwd=sdk)
     cli = sdk / 'bin/naxus'
     print(run(cli, '--version', cwd=out), digest(sdk / 'bin/naxus-compiler'))
+    for opt in ('0', '2'):
+        layout = out / ('layout-' + opt)
+        run('/usr/bin/clang', '-fobjc-arc', '-fmodules', f'-fmodules-cache-path={out}/modules',
+            '-Wall', '-Wextra', '-Werror', '-O'+opt, '-I', sdk / 'runtime',
+            HERE / 'layout.m', '-o', layout, cwd=out)
+        deps = run('otool', '-L', layout, cwd=out)
+        assert not any(framework in deps for framework in ('AppKit', 'Metal', 'QuartzCore'))
+        print('O' + opt, run(layout, cwd=out).strip(), flush=True)
     case = out / 'app'
     prepare(case)
     folder = case / 'features/search'
@@ -31,6 +64,10 @@ def main():
     valid = (HERE / css.name).read_text()
     exe = case / 'out/release/store-search'
     for statement, reason, token in [
+        ('li:first-child { color: white; }', 'selector', 'li'),
+        ('p { max-width: 8px; }', 'property', 'max-width'),
+        ('label { flex: 1; }', 'property', 'flex'),
+        ('.panel { flex-wrap: wrap; }', 'property', 'flex-wrap'),
         ('button:hover { color: white; }', 'selector', 'button'),
         ('.panel > button { width: 1px; }', 'selector', '.panel'),
         ('input { position: fixed; }', 'property', 'position'),
@@ -92,7 +129,9 @@ def main():
     run(cli, 'build', '--release', cwd=web)
     assert (web / 'out/release/main.mjs').exists()
     print('PASS Web accepts browser CSS', flush=True)
-    for variant in ('search-input', 'resize', 'column', 'clip', 'fit', 'forced', 'scroll'):
+    for variant in ('search-input', 'resize', 'column', 'clip', 'fit', 'forced', 'scroll', 'measure'):
+        if variant == 'measure':
+            measured_example(folder)
         if variant in ('fit', 'forced', 'scroll'):
             shutil.copyfile(HERE / 'scroll.html', folder / 'search-input.html')
         if variant in ('fit', 'forced'):
@@ -107,6 +146,7 @@ def main():
         print('built', out / variant, flush=True)
         module = out / (variant + '.ll')
         run(sdk / 'bin/naxus-compiler', 'compile', 'main.nx', '-o', module, cwd=case)
+        assert 'flex-child' not in module.read_text()
         for opt in ('0', '2'):
             probe = out / (variant + '-probe-' + opt)
             run('/usr/bin/clang', '-fobjc-arc', '-fmodules', f'-fmodules-cache-path={out}/modules',
@@ -115,6 +155,9 @@ def main():
             if '--build-only' not in sys.argv:
                 result = run(probe, cwd=out, env=dict(os.environ, NX_VARIANT=variant))
                 print(result, flush=True)
+                if variant == 'measure':
+                    assert 'PASS measured text' in result
+                    continue
                 if variant in ('clip', 'fit', 'forced', 'scroll'):
                     assert 'PASS viewport' in result
                 assert 'PASS edit shortcuts' in result

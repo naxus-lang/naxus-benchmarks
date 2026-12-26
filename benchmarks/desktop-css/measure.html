@@ -1,0 +1,5 @@
+<label>{{ hint }}</label>
+<div class="panel">
+  <input class="query" #keyword [value]="value" (input)="change(keyword.value)">
+  <button type="button" class="report" (click)="english()">{{ caption }}</button>
+</div>

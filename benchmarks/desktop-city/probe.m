@@ -8,6 +8,7 @@ static void capture(id, id (*)(id, id), id);
 #import "naxus_desktop.m"
 
 #include "check.h"
+#include "geometry.h"
 static NXScreen *screen;
 static NSMutableArray *order, *nodes, *controls;
 static NSInteger actions, evaluations, writes[4];
@@ -373,6 +374,17 @@ static void extra(void) {
   [screen flush];
   CHECK(row == parts(screen, 6).firstObject.control);
   CHECK([box(other).stringValue isEqual:@""] && parts(other, 6).count == 3);
+  // The unstyled path and the CSS panels use the same geometry.
+  NSTextField *field = box(screen);
+  NSText *editor = field.currentEditor;
+  NSRange selection = editor.selectedRange;
+  NSArray *bindings = [screen.subscriptions copy];
+  CHECK(editor && bindings.count == 4);
+  geometry(screen);
+  [screen.window setContentSize:NSMakeSize(340, 460)];
+  geometry(screen);
+  CHECK(first.layout.frame.width == 340 - 42 - 22);
+  double top = first.layout.frame.y;
   // Reject duplicates before mutating the already visible rows.
   int list = [screen.selectors[1] slot];
   NSArray *old = ui_get(screen, list);
@@ -386,11 +398,20 @@ static void extra(void) {
   CHECK(row == parts(screen, 6).firstObject.control &&
         parts(screen, 6).count == 2);
   CHECK(first.parent.children.firstObject == first && !screen.draft);
+  CHECK(first.layout.frame.y == top);
+  geometry(screen);
   ui_set(screen, key.intValue, @[ old[1], old[0] ]);
   [screen send:NXRender part:nil value:nil];
   CHECK(first.parent.children.firstObject == second &&
         first.parent.children.lastObject == first);
   CHECK(parts(screen, 6).firstObject == second && first.control == row);
+  CHECK(second.layout.frame.y == top && first.layout.frame.y > top);
+  geometry(screen);
+  [screen.window setContentSize:NSMakeSize(460, 460)];
+  geometry(screen);
+  CHECK(box(screen) == field && field.currentEditor == editor &&
+        NSEqualRanges(editor.selectedRange, selection) &&
+        [bindings isEqual:screen.subscriptions]);
   ui_set(screen, key.intValue, old);
   [screen send:NXRender part:nil value:nil];
   CHECK(row == parts(screen, 6).firstObject.control);

@@ -1,0 +1,5 @@
+.panel { display: flex; padding: 16px; gap: 8px; }
+label { font-family: system-ui; font-size: 17px; }
+.query { flex: 1; min-width: 80px; font-size: 16px; }
+.report { flex-shrink: 0; font-size: 16px; color: white; background-color: #2563eb; }
+button { flex-shrink: 1; font-size: 12px; }
