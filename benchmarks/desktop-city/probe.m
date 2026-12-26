@@ -69,6 +69,7 @@ static NSArray<NXPart *> *parts(NXScreen *s, int kind) {
     return [@(b.control.frame.origin.y) compare:@(a.control.frame.origin.y)];
   }];
 }
+#include "paint.h"
 static NSTextField *box(NXScreen *s) {
   return (NSTextField *)parts(s, 4).firstObject.control;
 }
@@ -133,6 +134,7 @@ static void reset(void) {
   evaluations = 0;
 }
 static void record(NSString *phase) {
+  pixels(screen);
   NSTextField *f = box(screen);
   NSText *e = f.currentEditor;
   NSArray<NXPart *> *labels = parts(screen, 2);
@@ -218,6 +220,10 @@ static void step(NSUInteger index) {
                         NXApplication *app = (id)NSApp.delegate;
                         screen = app.screens.firstObject;
                         CHECK(screen.window.visible);
+                        if (expectedStage()) {
+                          CALayer *layer = screen.canvas.graphics.layer;
+                          CHECK(layer.presentationLayer.contents == layer.contents && layer.contents);
+                        }
                         record(@"initial");
                         step(0);
                       });
@@ -226,7 +232,16 @@ static void step(NSUInteger index) {
 }
 @end
 
+static NSHashTable *resources;
 static void watch(NXScreen *s) {
+  if (!resources)
+    resources = [NSHashTable weakObjectsHashTable];
+  if (expectedStage()) {
+    CHECK(s.canvas.graphics.retainedBands);
+    [resources addObject:s.canvas];
+    [resources addObject:s.canvas.graphics];
+    [resources addObject:s.canvas.graphics.retainedBands];
+  }
   if (!liveElements)
     liveElements = [NSHashTable weakObjectsHashTable];
   for (NXElement *node in s.elements.allValues)
@@ -240,7 +255,7 @@ static void verifyDetached(void) {
           liveWindows.allObjects.count, liveScopes.allObjects.count,
           liveFields.allObjects.count);
   CHECK(!liveWindows.allObjects.count && !liveScopes.allObjects.count);
-  CHECK(!liveElements.allObjects.count);
+  CHECK(!liveElements.allObjects.count && !resources.allObjects.count);
   for (NSTextField *f in liveFields.allObjects) {
     CHECK(!f.stringValue.length && !f.window && !f.superview && !f.delegate &&
           !f.target && !f.action && !f.currentEditor && !f.nextKeyView);
@@ -339,6 +354,18 @@ static void extra(void) {
   [screen.window makeKeyAndOrderFront:nil];
   edit(screen, @"京");
   [screen flush];
+  if (expectedStage() == 3) {
+    NSButton *report = (id)parts(screen, 5).firstObject.control;
+    NXMacGraphics *g = screen.canvas.graphics;
+    NSUInteger sent = g.submitted;
+    NSInteger count = actions;
+    [report highlight:YES];
+    CHECK(g.submitted > sent && g.updated && g.reused);
+    pixels(screen);
+    [report highlight:NO];
+    CHECK(actions == count && !screen.pending.count);
+    pixels(screen);
+  }
   puts("report begin");
   [parts(screen, 5).firstObject.control performClick:nil];
   puts("report end");
@@ -381,8 +408,10 @@ static void extra(void) {
   NSArray *bindings = [screen.subscriptions copy];
   CHECK(editor && bindings.count == 4);
   geometry(screen);
+  pixels(screen);
   [screen.window setContentSize:NSMakeSize(340, 460)];
   geometry(screen);
+  pixels(screen);
   CHECK(first.layout.frame.width == 340 - 42 - 22);
   double top = first.layout.frame.y;
   // Reject duplicates before mutating the already visible rows.
@@ -400,6 +429,7 @@ static void extra(void) {
   CHECK(first.parent.children.firstObject == first && !screen.draft);
   CHECK(first.layout.frame.y == top);
   geometry(screen);
+  pixels(screen);
   ui_set(screen, key.intValue, @[ old[1], old[0] ]);
   [screen send:NXRender part:nil value:nil];
   CHECK(first.parent.children.firstObject == second &&
@@ -407,14 +437,17 @@ static void extra(void) {
   CHECK(parts(screen, 6).firstObject == second && first.control == row);
   CHECK(second.layout.frame.y == top && first.layout.frame.y > top);
   geometry(screen);
+  pixels(screen);
   [screen.window setContentSize:NSMakeSize(460, 460)];
   geometry(screen);
+  pixels(screen);
   CHECK(box(screen) == field && field.currentEditor == editor &&
         NSEqualRanges(editor.selectedRange, selection) &&
         [bindings isEqual:screen.subscriptions]);
   ui_set(screen, key.intValue, old);
   [screen send:NXRender part:nil value:nil];
   CHECK(row == parts(screen, 6).firstObject.control);
+  longList(screen, key.intValue, old);
   NXPart *stale = parts(screen, 4).firstObject;
   [screen send:NXDetach part:nil value:nil];
   CHECK(!stale.parent && !screen.elements[stale.key]);
@@ -430,6 +463,29 @@ static void extra(void) {
   edit(screen, @"東京");
   [screen flush];
   CHECK(actions == before + 2 && [snapshot()[0] isEqual:@"大阪"]);
+  if (expectedStage() == 3) {
+    // Simulate a lost device on the independent window.
+    NXMacGraphics *g = other.canvas.graphics;
+    [g stop];
+    [other repaint];
+    CHECK(!other.canvas && !g.layer.superlayer && !g.layer.contents);
+    for (NXPart *p in other.parts.allValues)
+      CHECK(!p.customPaint && !p.control.layer.mask);
+    edit(other, @"京");
+    [other flush];
+    [parts(other, 5).lastObject.control performClick:nil];
+    [other flush];
+    CHECK(!box(other).stringValue.length && parts(other, 6).count == 3);
+  }
+  NSButton *clear = (id)parts(screen, 5).lastObject.control;
+  NSRect frame = clear.accessibilityFrame;
+  id ax = [screen.window accessibilityHitTest:NSMakePoint(NSMidX(frame), NSMidY(frame))];
+  CHECK(ax && (ax == clear || ax == clear.cell));
+  before = actions;
+  BOOL performed = [ax accessibilityPerformPress];
+  [screen flush];
+  fprintf(stderr, "AX %s pressed %d delta %ld\n", NSStringFromClass([ax class]).UTF8String, performed, actions-before);
+  CHECK(actions == before + 1 && !box(screen).stringValue.length);
   puts("extra ok");
   watch(screen);
   nested = 2;

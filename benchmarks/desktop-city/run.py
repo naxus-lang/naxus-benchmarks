@@ -176,7 +176,8 @@ def main():
         run('/usr/bin/clang', '-fobjc-arc', '-fmodules', f'-fmodules-cache-path={out}/modules',
             '-Wall', '-Wextra', '-Werror', '-O'+opt, '-I', sdk / 'runtime',
             HERE / 'tree.m', '-o', tree, cwd=out)
-        assert 'AppKit' not in run('otool', '-L', tree, cwd=out)
+        deps = run('otool', '-L', tree, cwd=out)
+        assert not any(framework in deps for framework in ('AppKit', 'Metal', 'QuartzCore'))
         print(profile, run(tree, cwd=out).strip(), flush=True)
         control = out / f'control-{profile}'
         run('/usr/bin/clang', '-fobjc-arc', '-fmodules', f'-fmodules-cache-path={out}/modules',
@@ -186,11 +187,21 @@ def main():
         driver = out / f'probe-{profile}'
         run('/usr/bin/clang', '-fobjc-arc', '-fmodules', f'-fmodules-cache-path={out}/modules',
             '-Wall', '-Wextra', '-Werror', '-Wno-override-module', '-O'+opt,
-            '-I', sdk / 'runtime', HERE / 'probe.m', module, '-o', driver, cwd=out)
-        log = run(driver, cwd=out)
-        (out / f'{profile}.log').write_text(log)
-        compare(log, oracle)
-        repeated = run(driver, cwd=out, env=dict(os.environ, NX_CITY_REPEAT='1'))
+            '-I', sdk / 'runtime', HERE / 'probe.m', module,
+            sdk / 'lib' / ('libnaxus_desktop_debug.a' if opt == '0' else 'libnaxus_desktop.a'),
+            '-o', driver, cwd=out)
+        presses = []
+        for stage in range(4):
+            env = dict(os.environ, NX_UI_PAINT_STAGE=str(stage))
+            log = run(driver, cwd=out, env=env)
+            (out / f'{profile}-{stage}.log').write_text(log)
+            compare(log, oracle)
+            presses.append(next(line for line in log.splitlines() if line.startswith('AX ')))
+            print(profile, 'paint stage', stage, 'PASS', flush=True)
+        assert len(set(presses)) == 1, presses
+        print(presses[0])
+        print(next(line for line in log.splitlines() if line.startswith('1000 rows')))
+        repeated = run(driver, cwd=out, env=dict(os.environ, NX_CITY_REPEAT='1', NX_UI_PAINT_STAGE='3'))
         (out / f'{profile}-repeat.log').write_text(repeated)
         assert '15 repeated closures ok' in repeated
         live, limit = retained(repeated), retained(reference)

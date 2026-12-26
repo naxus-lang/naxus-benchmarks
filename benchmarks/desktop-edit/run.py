@@ -47,7 +47,9 @@ def build(out, profile, mode):
         '-Wall', '-Wextra', '-Werror', '-Wno-override-module',
         '-O0' if profile == 'debug' else '-O2', *flags,
         '-I', Path(os.environ['NAXUS_SDK']) / 'runtime', HERE / 'probe.m',
-        out / 'desktop.ll', '-o', driver, cwd=out)
+        out / 'desktop.ll',
+        Path(os.environ['NAXUS_SDK']) / 'lib' / ('libnaxus_desktop_debug.a' if profile == 'debug' else 'libnaxus_desktop.a'),
+        '-o', driver, cwd=out)
     return driver
 
 

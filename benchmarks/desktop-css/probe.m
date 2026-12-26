@@ -6,6 +6,31 @@ static int actions;
 #include "../desktop-city/check.h"
 #include "../desktop-city/geometry.h"
 #include "measure.h"
+@import IOSurface;
+
+// Inspect the actual surface, including the first pixel outside the clip.
+static void buttonPixels(NXScreen *s, NSButton *button) {
+  if (![NSProcessInfo.processInfo.environment[@"NX_UI_PAINT_STAGE"] isEqual:@"3"])
+    return;
+  NXPart *p = ((NXButton *)button).part;
+  CHECK(p.customPaint && button.layer.mask);
+  IOSurfaceRef image = (__bridge IOSurfaceRef)s.canvas.graphics.layer.contents;
+  CHECK(image && !IOSurfaceLock(image, kIOSurfaceLockReadOnly, NULL));
+  int scale = s.window.backingScaleFactor;
+  NXBox b = p.layout.visible;
+  int x = (p.layout.frame.x + 4) * scale;
+  int blue = 0;
+  for (int y = 0; y < (int)IOSurfaceGetHeight(image); ++y) {
+    uint32_t *row = (uint32_t *)((char *)IOSurfaceGetBaseAddress(image) +
+                                 y * IOSurfaceGetBytesPerRow(image));
+    if (row[x] == 0xff2563eb) {
+      CHECK(y >= b.y * scale && y < (b.y + b.height) * scale);
+      blue++;
+    }
+  }
+  CHECK(!IOSurfaceUnlock(image, kIOSurfaceLockReadOnly, NULL));
+  CHECK(blue >= (b.height - 3) * scale);
+}
 
 static int rowCount(NXScreen *screen) {
   int rows = 0;
@@ -156,14 +181,17 @@ static void verifyViewport(NXScreen *s, NSTextField *field, NSButton *button,
     CHECK(NSHeight(doc.frame) == 166 && NSHeight(scroll.frame) == 112);
     CHECK(NSMinY(button.frame) == 134 && NSHeight(NSIntersectionRect(button.bounds, button.visibleRect)) == 0);
     CHECK(!hitsButton(root, button, 8));
+    buttonPixels(s, button);
     [scroll.contentView scrollToPoint:NSMakePoint(0, 38)];
     [scroll reflectScrolledClipView:scroll.contentView];
     geometry(s);
     CHECK(NSHeight(NSIntersectionRect(button.bounds, button.visibleRect)) == 16);
     CHECK(hitsButton(root, button, 8) && !hitsButton(root, button, 24));
+    buttonPixels(s, button);
     [scroll.contentView scrollToPoint:NSMakePoint(0, 54)];
     [scroll reflectScrolledClipView:scroll.contentView];
     geometry(s);
+    buttonPixels(s, button);
     CHECK(NSHeight(NSIntersectionRect(button.bounds, button.visibleRect)) == 32 && hitsButton(root, button, 24));
     CHECK(NSHeight(NSIntersectionRect(field.bounds, field.visibleRect)) == 0);
     [s send:NXRender part:nil value:nil];
@@ -174,6 +202,7 @@ static void verifyViewport(NXScreen *s, NSTextField *field, NSButton *button,
     CHECK(NSHeight(NSIntersectionRect(button.bounds, button.visibleRect)) == 24);
     CHECK(hitsButton(root, button, 20) && !hitsButton(root, button, 28));
   }
+  buttonPixels(s, button);
   if (scrollable && scroll.hasVerticalScroller)
     scroll.scrollerStyle = NSScrollerStyleLegacy;
   for (NSNumber *width in @[@600, @340, @800, @600]) {
@@ -193,18 +222,22 @@ static void verifyViewport(NXScreen *s, NSTextField *field, NSButton *button,
       CHECK(NSMinY(scroll.contentView.bounds) == (fits ? 0 : 54));
   }
   if (scrollable && !fits) {
+    buttonPixels(s, button);
     [scroll.contentView scrollToPoint:NSZeroPoint];
     NSRange implicit = NSMakeRange(NSNotFound, 0);
     editor.selectedRange = NSMakeRange(1, 0);
     int before = actions;
     [editor setMarkedText:@"あ" selectedRange:NSMakeRange(1, 0) replacementRange:implicit];
+    buttonPixels(s, button);
     [scroll.contentView scrollToPoint:NSMakePoint(0, 54)];
     [s.window setContentSize:NSMakeSize(460, 460)];
     geometry(s);
     CHECK(field.currentEditor == editor && editor.hasMarkedText && actions == before);
+    buttonPixels(s, button);
     [scroll.contentView scrollToPoint:NSZeroPoint];
     [editor setMarkedText:@"" selectedRange:NSMakeRange(0, 0) replacementRange:implicit];
     CHECK(!editor.hasMarkedText && actions == before && [editor.string isEqual:@"京"]);
+    buttonPixels(s, button);
     [scroll.contentView scrollToPoint:NSZeroPoint];
     [scroll reflectScrolledClipView:scroll.contentView];
     geometry(s);

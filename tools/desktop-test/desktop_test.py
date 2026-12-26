@@ -114,7 +114,9 @@ def build(project, out, header=None, sources=(), release=False):
     flags = [f'-DTEST_INPUT_HEADER="{header.resolve()}"'] if header else []
     subprocess.run(['/usr/bin/clang', '-fobjc-arc', '-fmodules', f'-fmodules-cache-path={out}/modules',
                     '-Wall', '-Wextra', '-Werror', '-Wno-override-module', '-O2' if release else '-O0',
-                    '-I', sdk / 'runtime', *flags, HERE / 'host.m', *sources, module, '-o', binary],
+                    '-I', sdk / 'runtime', *flags, HERE / 'host.m', *sources, module,
+                    sdk / 'lib' / ('libnaxus_desktop_debug.a' if not release else 'libnaxus_desktop.a'),
+                    '-o', binary],
                    check=True, stdout=sys.stderr)
     return binary
 

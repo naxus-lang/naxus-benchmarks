@@ -1,5 +1,5 @@
 // Exercise the tree independently of the AppKit adapter and graphics.
-#import "naxus_ui_tree.h"
+#import "naxus_ui_renderer.h"
 #include "check.h"
 
 static void update(NXTree *s, NSArray *rows) {
@@ -23,9 +23,22 @@ int main(void) {
       NXElement *left = s.elements[@3], *right = s.elements[@4];
       NXElement *a = left.children.firstObject;
       removed = left.children.lastObject;
+      layoutTree(s, (NXLayoutSize){160, 30}, ^NXLayoutSize(NXElement *e, double width) {
+        (void)e;
+        (void)width;
+        return (NXLayoutSize){80, 22};
+      });
+      NSArray<NXPaint *> *list = displayList(s.root, 3, ^BOOL(NXElement *node) {
+        (void)node;
+        CHECK(0);
+        return NO;
+      });
+      CHECK(list.count == 2 && list[0].op == NXFill && list[1].op == NXText);
+      CHECK([list[1].text isEqual:@"A"] && list[1].clip.height == 12);
       CHECK(a != right.children.firstObject && a.parent == left);
       update(s, @[ @[ @1, @"C" ] ]);
       CHECK(left.children.firstObject == a && [a.text isEqual:@"C"]);
+      CHECK([list[1].text isEqual:@"A"]);
       CHECK(!removed.parent && left.children.count == 1);
     }
     CHECK(!removed);

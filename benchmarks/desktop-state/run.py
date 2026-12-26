@@ -163,7 +163,9 @@ def main():
         driver = out / ('probe-' + profile)
         run('/usr/bin/clang', '-fobjc-arc', '-fmodules', f'-fmodules-cache-path={out}/modules',
             '-Wall', '-Wextra', '-Werror', '-Wno-override-module', '-O'+opt,
-            '-I', sdk / 'runtime', HERE / 'probe.m', module, '-o', driver, cwd=out)
+            '-I', sdk / 'runtime', HERE / 'probe.m', module,
+            sdk / 'lib' / ('libnaxus_desktop_debug.a' if opt == '0' else 'libnaxus_desktop.a'),
+            '-o', driver, cwd=out)
         log = run(driver, cwd=out)
         (out / (profile + '.log')).write_text(log)
         compare(log, oracle)

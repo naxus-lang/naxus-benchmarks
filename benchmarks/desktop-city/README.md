@@ -7,8 +7,13 @@ export NAXUS_SDK=/absolute/path/to/development-sdk
 python3 -B benchmarks/desktop-city/run.py --diagnostics
 python3 -B benchmarks/desktop-city/run.py
 python3 -B benchmarks/desktop-city/run.py --manual
+NX_UI_PAINT_STAGE=3 python3 -B benchmarks/desktop-city/run.py --manual
 ```
 
+自動試験は同じ生成コードで標準表示、背景と固定ラベル、結果行まで、ボタンまでの順に照合します。手動起動では未指定または 0 が標準表示、1・2・3 で順に描画範囲が広がります。標準入力は維持します。
+
+- [描画の照合](paint.h) は全面描画と実窓の IOSurface を比較し、標準部品のマスクと文字の有無も調べます。1,000 行の試験は生成されたアプリの結果配列を試験内で置換します。行の可視数、先頭行の更新帯数と再利用数を表示します。全行の生成・配置時間は測りません。
+- 同じ SDK で `NX_UI_PAINT_STAGE=3 python3 -B benchmarks/desktop-css/run.py` を実行すると、スクロール前後のボタン背景色とクリップも実画素で照合します。
 - 最初の行に専用出力先を表示します。毎回新しいコピーに共通8ファイルと desktop-main.nx を配置します。通常の build で生成した実行ファイルの依存と未解決シンボルを検査します。HTML だけを変えた再ビルドも確認します。
 - 通常実行では [web.py](web.py) が既存の Chrome 試験に観測を追加します。専用コピー上の別の Store 試験が入力を変更する前に照合対象を保存します。Native は同じコンパイラの compile が生成した LLVM をそのまま [probe.m](probe.m) とリンクします。試験だけで通知、予約、書込みと弱参照を記録します。通常の実行ファイルには試験操作を組み込みません。
 - 初期と4操作の同期直後・反映後を比較します。初期とクリア時のフォーカスは OS の差を記録し、編集中は選択範囲も照合します。行は要素実体に出現順で記号を付け、表示部品にも独立に付けた記号と一致することを確認します。複合ラベルへの書込みは Web の可変テキスト1か所に対応します。重複キーのエラー1件は意図した負例です。

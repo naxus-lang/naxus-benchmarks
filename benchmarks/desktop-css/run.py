@@ -151,7 +151,9 @@ def main():
             probe = out / (variant + '-probe-' + opt)
             run('/usr/bin/clang', '-fobjc-arc', '-fmodules', f'-fmodules-cache-path={out}/modules',
                 '-Wall', '-Wextra', '-Werror', '-Wno-override-module', '-O'+opt,
-                '-I', sdk / 'runtime', HERE / 'probe.m', module, '-o', probe, cwd=out)
+                '-I', sdk / 'runtime', HERE / 'probe.m', module,
+                sdk / 'lib' / ('libnaxus_desktop_debug.a' if opt == '0' else 'libnaxus_desktop.a'),
+                '-o', probe, cwd=out)
             if '--build-only' not in sys.argv:
                 result = run(probe, cwd=out, env=dict(os.environ, NX_VARIANT=variant))
                 print(result, flush=True)
