@@ -1,13 +1,15 @@
-"""Build M31.8 in a new directory, leaving the single-window examples intact."""
+"""Build the standard or custom editor in a new directory, leaving the single-window examples intact."""
 from pathlib import Path
 import os
 import runpy
 import shutil
+import sys
 
 HERE = Path(__file__).resolve().parent
 folder = runpy.run_path(str(HERE.parent / 'desktop-folder/build.py'))
 OUT, SDK = folder['OUT'], folder['SDK']
 run, specialize = folder['run'], folder['specialize']
+CUSTOM = sys.argv[2:] == ['--custom']
 
 
 def prepare():
@@ -22,6 +24,8 @@ def prepare():
     # An open or save can complete with the editor in the other window.
     specialize('host.m', '[_window makeFirstResponder:_editor];\n  [self show:command',
                '[_editor.window makeFirstResponder:_editor];\n  [self show:command')
+    if CUSTOM:
+        shutil.copyfile(HERE / 'custom.m', OUT / 'custom.m')
     for name in ('dock.m', 'dock.h', 'exercise.m'):
         shutil.copyfile(HERE / name, OUT / name)
 
@@ -48,9 +52,13 @@ def build():
                  (mode != 'manual' or p.stem != 'exercise')]
         run('xcrun', 'clang', '-mmacosx-version-min=14', '-Wall', '-Wextra', '-Werror',
             '-fobjc-arc', '-fmodules', '-I', SDK / 'runtime', '-O0' if mode == 'debug' else '-O2',
+            *(['-DNX_NOTE_CUSTOM'] if CUSTOM else []),
             *([] if mode == 'manual' else ['-DNX_NOTE_TEST']), '-c',
             *(name + '.m' for name in units), cwd=dest)
         links = [part for name in units for part in ('--link', name + '.o')]
+        if CUSTOM:
+            suffix = '_debug' if mode == 'debug' else ''
+            links.extend(['--link', SDK / f'lib/libnaxus_desktop{suffix}.a'])
         run(SDK / 'bin/naxus', 'build', *([] if mode == 'debug' else ['--release']), *links, cwd=dest)
         results.append(dest / 'out' / ('debug' if mode == 'debug' else 'release') / 'desktop-dock')
     with (OUT / 'links.txt').open('w') as log:
@@ -60,6 +68,8 @@ def build():
 
 
 if __name__ == '__main__':
+    if len(sys.argv) > 2 and not CUSTOM:
+        raise SystemExit('Usage: build.py DEST [--custom]')
     prepare()
     build()
     folder['samples']()

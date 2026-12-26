@@ -91,7 +91,9 @@ static BOOL sameVersion(struct stat a, struct stat b) {
   [self waitForCommand];
   Command command = _pending;
   _pending = 0;
+#ifndef NX_NOTE_CUSTOM
   [_editor breakUndoCoalescing];
+#endif
   return command;
 }
 
@@ -154,6 +156,12 @@ static BOOL sameVersion(struct stat a, struct stat b) {
     button.tag = bar.arrangedSubviews.count + Open;
     [bar addArrangedSubview:button];
   }
+#ifdef NX_NOTE_CUSTOM
+  _editor = newMemoEditor();
+  _editor.target = self;
+  _editor.action = @selector(textDidChange:);
+  NSView *scroll = _editor;
+#else
   NSScrollView *scroll = [NSTextView scrollableTextView];
   _editor = (NSTextView *)scroll.documentView;
   _editor.richText = NO;
@@ -165,6 +173,7 @@ static BOOL sameVersion(struct stat a, struct stat b) {
   _editor.font = [NSFont systemFontOfSize:16];
   _editor.textContainerInset = NSMakeSize(18, 16);
   _editor.delegate = self;
+#endif
   [_editor setAccessibilityLabel:@"メモ本文"];
   _saved = @"";
   _status = [NSTextField labelWithString:@""];
@@ -188,6 +197,7 @@ static BOOL sameVersion(struct stat a, struct stat b) {
     [format.trailingAnchor constraintEqualToAnchor:root.trailingAnchor constant:-16],
     [format.centerYAnchor constraintEqualToAnchor:_status.centerYAnchor]
   ]];
+#ifndef NX_NOTE_CUSTOM
   // AppKit can update the edited marker after textDidChange: while undoing.
   for (NSNotificationName name in
        @[ NSUndoManagerDidUndoChangeNotification, NSUndoManagerDidRedoChangeNotification ]) {
@@ -196,6 +206,7 @@ static BOOL sameVersion(struct stat a, struct stat b) {
                                                name:name
                                              object:_editor.undoManager];
   }
+#endif
   [self show:@"新規メモ"];
   [_window center];
   [_window makeFirstResponder:_editor];
@@ -207,8 +218,13 @@ static BOOL sameVersion(struct stat a, struct stat b) {
 
 - (void)shutdown {
   [NSNotificationCenter.defaultCenter removeObserver:self];
+#ifdef NX_NOTE_CUSTOM
+  _editor.target = nil;
+  [_editor disconnectInput];
+#else
   _editor.delegate = nil;
   [_editor.undoManager removeAllActions];
+#endif
   _window.delegate = nil;
   [_window close];
   NSApp.delegate = nil;
@@ -347,9 +363,11 @@ static BOOL sameVersion(struct stat a, struct stat b) {
     }
     _bom = extra == 3;
     _editor.string = text;
-    [_editor.undoManager removeAllActions];
     _editor.selectedRange = NSMakeRange(0, 0);
+#ifndef NX_NOTE_CUSTOM
+    [_editor.undoManager removeAllActions];
     [_editor scrollRangeToVisible:_editor.selectedRange];
+#endif
   }
   _version = current;
   _document = target;

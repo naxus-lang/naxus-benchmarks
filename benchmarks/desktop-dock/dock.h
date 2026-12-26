@@ -1,7 +1,8 @@
 #import "folder.h"
 
 @interface NXEditorPane : NSView
-@property(weak) NSScrollView *scroll;
+@property(weak) NXNoteEditor *editor;
+@property CGFloat offset;
 - (void)restoreOrigin;
 @end
 

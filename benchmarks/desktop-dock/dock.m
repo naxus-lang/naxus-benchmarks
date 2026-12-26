@@ -6,13 +6,31 @@
 
 @implementation NXEditorPane {
   BOOL _resizing;
-  NSPoint _origin;
+  CGFloat _origin;
+}
+
+- (CGFloat)offset {
+#ifdef NX_NOTE_CUSTOM
+  return _editor.documentOffset;
+#else
+  return _editor.enclosingScrollView.contentView.bounds.origin.y;
+#endif
+}
+
+- (void)setOffset:(CGFloat)y {
+#ifdef NX_NOTE_CUSTOM
+  _editor.documentOffset = y;
+#else
+  NSScrollView *scroll = _editor.enclosingScrollView;
+  [scroll.contentView scrollToPoint:NSMakePoint(0, y)];
+  [scroll reflectScrolledClipView:scroll.contentView];
+#endif
 }
 
 // Capture before Auto Layout changes the clip view and AppKit recenters it.
 - (void)setFrameSize:(NSSize)size {
-  if (_scroll && !_resizing && !NSEqualSizes(size, self.frame.size)) {
-    _origin = _scroll.contentView.bounds.origin;
+  if (_editor && !_resizing && !NSEqualSizes(size, self.frame.size)) {
+    _origin = self.offset;
     _resizing = YES;
   }
   [super setFrameSize:size];
@@ -21,8 +39,7 @@
 - (void)restoreOrigin {
   if (_resizing) {
     _resizing = NO;
-    [_scroll.contentView scrollToPoint:_origin];
-    [_scroll reflectScrolledClipView:_scroll.contentView];
+    self.offset = _origin;
   }
 }
 @end
@@ -35,6 +52,7 @@
   BOOL _moving, _visible, _layoutChanged;
 }
 
+#ifndef NX_NOTE_CUSTOM
 // Keep one undo stack for this document, including while the scroll view
 // briefly has no window. The existing open handler clears it on success.
 - (NSUndoManager *)undoManagerForTextView:(NSTextView *)view {
@@ -47,14 +65,20 @@
   return [self undoManagerForTextView:self.editor];
 }
 
+#endif
+
 - (void)start:(BOOL)visible {
   _visible = visible;
   [super start:visible];
   NSWindow *home = self.window;
   home.tabbingMode = NSWindowTabbingModeDisallowed;
   _sidebar = home.contentView;
+#ifdef NX_NOTE_CUSTOM
+  _pane = self.editor.superview;
+#else
   _pane = self.editor.enclosingScrollView.superview;
-  ((NXEditorPane *)_pane).scroll = self.editor.enclosingScrollView;
+#endif
+  ((NXEditorPane *)_pane).editor = self.editor;
   _sideWidth = NSMinX(_pane.frame);
   _joinedMinimum = NSMakeSize(_sideWidth + 540, home.contentMinSize.height);
   _joinedMaximum = home.contentMaxSize;
@@ -65,6 +89,7 @@
   [root addSubview:_pane];
   home.contentMinSize = _joinedMinimum;
   [self placePanes];
+#ifndef NX_NOTE_CUSTOM
   for (NSNotificationName name in
        @[ NSUndoManagerWillUndoChangeNotification, NSUndoManagerWillRedoChangeNotification ]) {
     [NSNotificationCenter.defaultCenter addObserver:self
@@ -72,6 +97,7 @@
                                                name:name
                                              object:self.editor.undoManager];
   }
+#endif
   _primary = [NSButton buttonWithTitle:@"分離" target:self action:@selector(firstButton:)];
   _secondary = [NSButton buttonWithTitle:@"左へ" target:self action:@selector(secondButton:)];
   _primary.refusesFirstResponder = _secondary.refusesFirstResponder = YES;
@@ -87,6 +113,7 @@
   [home makeFirstResponder:self.editor];
 }
 
+#ifndef NX_NOTE_CUSTOM
 // A resize can leave TextKit with an incomplete layout outside the viewport.
 // Resolve it once before applying an undo/redo that can touch those ranges.
 - (void)prepareHistory:(NSNotification *)notification {
@@ -98,6 +125,8 @@
     [layout ensureLayoutForRange:range];
   _layoutChanged = NO;
 }
+
+#endif
 
 - (void)placePanes {
   NSSize size = self.window.contentView.bounds.size;
@@ -143,11 +172,13 @@
   }
   _moving = YES;
   _layoutChanged = YES;
+  NXEditorPane *pane = (NXEditorPane *)_pane;
+  CGFloat offset = pane.offset;
+#ifndef NX_NOTE_CUSTOM
   NSTextView *editor = self.editor;
   NSArray<NSValue *> *selection = editor.selectedRanges;
-  NSScrollView *scroll = editor.enclosingScrollView;
-  NSPoint origin = scroll.contentView.bounds.origin;
   [editor breakUndoCoalescing];
+#endif
   NSWindow *home = self.window;
   if (detach) {
     NSRect box = [home convertRectToScreen:[_pane convertRect:_pane.bounds toView:nil]];
@@ -203,10 +234,11 @@
   [_pane layoutSubtreeIfNeeded];
   [(NXEditorPane *)_pane restoreOrigin];
   [self focusEditor];
+#ifndef NX_NOTE_CUSTOM
   if (![selection isEqualToArray:editor.selectedRanges])
     editor.selectedRanges = selection;
-  [scroll.contentView scrollToPoint:origin];
-  [scroll reflectScrolledClipView:scroll.contentView];
+#endif
+  pane.offset = offset;
   [self show:nil];
   [self.rows refresh];
   _moving = NO;
