@@ -1,0 +1,196 @@
+"""Run in a macOS GUI session with a private build-workspace SDK."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+
+from web import history
+
+HERE = Path(__file__).resolve().parent
+COMPILER = Path(os.getenv("NAXUS_COMPILER", HERE.parents[2] / "naxus/compiler")).resolve()
+SOURCE = COMPILER / "examples/store"
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def common(folder):
+    return {str(path.relative_to(folder)): digest(path)
+            for path in sorted((folder / 'features').rglob('*')) if path.suffix in ('.nx', '.html')}
+
+
+def run(*args, cwd, ok=True, timeout=40, env=None):
+    proc = subprocess.run(args, cwd=cwd, text=True, capture_output=True, timeout=timeout, env=env)
+    log = proc.stdout + proc.stderr
+    assert (proc.returncode == 0) == ok, (args, proc.returncode, log)
+    return log
+
+
+def prepare(folder):
+    folder.mkdir()
+    shutil.copytree(SOURCE / 'features', folder / 'features', ignore=shutil.ignore_patterns('*.js'))
+    shutil.copyfile(SOURCE / 'desktop-main.nx', folder / 'main.nx')
+    manifest = (SOURCE / 'naxus.toml').read_text().replace('target = "js"\n', '')
+    (folder / 'naxus.toml').write_text(manifest)
+    assert len(common(folder)) == 8 and common(folder) == common(SOURCE)
+
+
+def negatives(sdk, out):
+    cli = sdk / 'bin/naxus'
+    # A user's class of the same name must still use normal native codegen
+    # and the normal cache, including on its second build.
+    ordinary = out / 'ordinary'
+    prepare(ordinary)
+    (ordinary / 'desktop-application.nx').write_text(
+        'class DesktopApplication { value(): double { return 0.0; } }')
+    (ordinary / 'main.nx').write_text("""
+import { DesktopApplication } from './desktop-application.nx';
+class App {
+  constructor(private local: DesktopApplication) {}
+  run() { return this.local.value(); }
+}
+""")
+    for _ in range(2):
+        run(cli, 'build', '--release', cwd=ordinary)
+    assert 'AppKit' not in run('otool', '-L', 'out/release/store-search', cwd=ordinary)
+    print('local DesktopApplication is an ordinary native class')
+    for i, (name, old, new, reason, token) in enumerate([
+        ('search.html', 'query }}', 'qurey }}', 'unknown name qurey', 'qurey'),
+        ('search.html', 'data-query', 'data-other', 'unsupported desktop', 'data-other'),
+        ('search.html', '<h1>', '<h1 style="color:red">', 'unknown attribute', 'style'),
+        ('search-input.html', '(input)', '(blur)', 'unknown event', 'blur'),
+        ('search-input.html', 'keyword.value', 'keyword.ownerDocument', 'unknown field', 'ownerDocument'),
+        ('search-component.nx', 'templateUrl:', 'styleUrl: "./a.css", templateUrl:', 'desktop CSS', 'styleUrl'),
+        ('search-component.nx', 'import { Store }', "import { BrowserApplication } from '@naxus/browser/browser-application';\nimport { Store }", 'NX2604', "'@naxus/browser"),
+        ('search-input.html', 'change(keyword.value)', 'change(count)', 'string', 'count'),
+    ]):
+        case = out / f'negative-{i}'
+        prepare(case)
+        path = case / 'features/search' / name
+        src = path.read_text()
+        assert old in src
+        path.write_text(src.replace(old, new, 1))
+        checked = run(cli, 'check', cwd=case, ok=False)
+        log = run(cli, 'build', '--release', cwd=case, ok=False)
+        (case / 'diagnostic.log').write_text(log)
+        assert checked == log and reason in log and name in log, log
+        line = src[:src.index(old)].count('\n') + 1
+        column = path.read_text().splitlines()[line-1].index(token) + 1
+        assert f'{name}\n{line}\n{column}\n' in log, log
+        assert not (case / 'out/release/store-search').exists()
+        if token in ('qurey', 'count'):
+            web = out / f'web-negative-{i}'
+            shutil.copytree(case / 'features', web / 'features')
+            for source in ('main.nx', 'naxus.toml'):
+                shutil.copyfile(SOURCE / source, web / source)
+            error = run(cli, 'check', cwd=web, ok=False)
+            assert error == run(cli, 'build', '--release', cwd=web, ok=False)
+            assert error.replace(str(web), str(case)) == log, (error, log)
+            assert not (web / 'out/release/main.mjs').exists()
+            (web / 'diagnostic.log').write_text(error)
+            print(name, token, 'Web and Native diagnostics matched')
+        print(name, reason, 'rejected', flush=True)
+
+
+def retained(log):
+    counts = re.findall(r'^cycle=(\d+) fields=(\d+)$', log, re.M)
+    assert [int(i) for i, _ in counts] == list(range(1, 16)), counts
+    fields = [int(n) for _, n in counts]
+    assert max(fields) <= fields[0] <= 1, fields
+    return fields
+
+
+def compare(log, oracle):
+    samples = [json.loads(line[7:]) for line in log.splitlines() if line.startswith('sample ')]
+    assert len(samples) == len(oracle)-1
+    for actual, expected in zip(samples, oracle):
+        # AppKit may focus the field on open. Native button focus is platform-specific.
+        a, b = actual.copy(), expected.copy()
+        if b['phase'] == 'initial' or b['actions'] == 4:
+            a.pop('selection')
+            b.pop('selection')
+        assert a == b, (a, b)
+    assert 'report begin\n京\n2\nreport end' in log
+    assert log.count('duplicate desktop key') == 1
+    assert 'store rollback and reentry ok' in log
+    assert 'extra ok' in log and 'disposed active=0 pending=0 stale=0' in log
+    assert 'released windows=0 owners=0 fields=0' in log
+    assert oracle[-1]['active'] == oracle[-1]['pending'] == 0
+    assert oracle[-1]['snapshot'] == ['京', [1, 2], 2]
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--manual', action='store_true')
+    parser.add_argument('--diagnostics', action='store_true')
+    args = parser.parse_args()
+    if not __debug__:
+        raise RuntimeError('Python assertions required')
+    sdk = Path(os.environ['NAXUS_SDK'])
+    assert sdk.is_absolute()
+    out = Path(tempfile.mkdtemp(prefix='desktop-city-')).resolve()
+    print(out, flush=True)
+    run('shasum', '-a', '256', '--check', '--quiet', 'SHA256SUMS', cwd=sdk)
+    print(run(sdk / 'bin/naxus', '--version', cwd=out), digest(sdk / 'bin/naxus-compiler'))
+    folder = out / 'native'
+    prepare(folder)
+    (out / 'common.json').write_text(json.dumps(common(folder), indent=2))
+    cli = sdk / 'bin/naxus'
+    exe = folder / 'out/release/store-search'
+    run(cli, 'build', '--release', cwd=folder)
+    if args.manual:
+        subprocess.run([exe], cwd=folder, check=True)
+        return
+    negatives(sdk, out)
+    if args.diagnostics:
+        return
+    oracle = history(COMPILER, sdk, out)
+    assert common(out / 'shared') == common(folder)
+    module = out / 'desktop.ll'
+    run(sdk / 'bin/naxus-compiler', 'compile', 'main.nx', '-o', module, cwd=folder)
+    ir = module.read_text()
+    assert 'define internal i32 @desktop_event(' in ir and 'call i32 @ui_run(ptr @desktop_event)' in ir
+    assert 'probe_event' not in ir
+    for opt, profile in [('0', 'debug'), ('2', 'release')]:
+        run(cli, 'build', *(['--release'] if opt == '2' else []), cwd=folder)
+        binary = folder / 'out' / profile / 'store-search'
+        deps = run('otool', '-L', binary, cwd=out) + run('nm', '-u', binary, cwd=out)
+        (out / f'{profile}.deps').write_text(deps)
+        assert 'AppKit.framework' in deps
+        assert not re.search(r'WebKit|WebView|JavaScriptCore|_JSContext|_JSObject|_dlopen|_execv|_posix_spawn', deps + ir)
+        assert not list(folder.rglob('*.mjs')) and not list(folder.rglob('*.js'))
+        control = out / f'control-{profile}'
+        run('/usr/bin/clang', '-fobjc-arc', '-fmodules', f'-fmodules-cache-path={out}/modules',
+            '-Wall', '-Wextra', '-Werror', '-O'+opt, HERE / 'control.m', '-o', control, cwd=out)
+        reference = run(control, cwd=out)
+        (out / f'{profile}-control.log').write_text(reference)
+        driver = out / f'probe-{profile}'
+        run('/usr/bin/clang', '-fobjc-arc', '-fmodules', f'-fmodules-cache-path={out}/modules',
+            '-Wall', '-Wextra', '-Werror', '-Wno-override-module', '-O'+opt,
+            '-I', sdk / 'runtime', HERE / 'probe.m', module, '-o', driver, cwd=out)
+        log = run(driver, cwd=out)
+        (out / f'{profile}.log').write_text(log)
+        compare(log, oracle)
+        repeated = run(driver, cwd=out, env=dict(os.environ, NX_CITY_REPEAT='1'))
+        (out / f'{profile}-repeat.log').write_text(repeated)
+        assert '15 repeated closures ok' in repeated
+        live, limit = retained(repeated), retained(reference)
+        assert all(a <= b for a, b in zip(live, limit)), (live, limit)
+        print(profile, 'detached fields', live, 'AppKit', limit, flush=True)
+        print(profile, 'PASS generated event, sync/flush, lifetime, reentry', flush=True)
+    before = digest(exe)
+    page = folder / 'features/search/search.html'
+    page.write_text(page.read_text().replace('都市名検索', '別の見出し'))
+    run(cli, 'build', '--release', cwd=folder)
+    assert digest(exe) != before, 'stale external HTML'
+    print('HTML-only edit invalidated the native output')
+
+
+if __name__ == '__main__':
+    main()
