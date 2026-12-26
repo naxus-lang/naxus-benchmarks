@@ -1,0 +1,35 @@
+import { nx_row, nx_frame, nx_run } from "./host.nx";
+
+class App {
+  run() {
+    // 160 rows, 28 points per row. Rectangle coordinates are row-local.
+    for (let i = 0; i < 80; i = i + 1) {
+      nx_row("東京 Tokyo   品川駅から横浜へ / Local service · 09:42   次の停車駅は川崎です", CInt(8), CInt(6), CInt(14 + i % 10), CInt(16), CInt(0x167896));
+      nx_row("大阪 Osaka   京都駅から大阪へ / Rapid service · 10:15   次の停車駅は新大阪です", CInt(9), CInt(7), CInt(19), CInt(14), CInt(0xBA582C));
+    }
+    nx_frame(CInt(0), CInt(0), CInt(720), CInt(420), CInt(0));
+    for (let i = 0; i < 24; i = i + 1) {
+      nx_frame(CInt(1), CInt(4 * i), CInt(720), CInt(420), CInt(0));
+    }
+    for (let i = 0; i < 36; i = i + 1) {
+      nx_frame(CInt(2), CInt(0), CInt(720), CInt(420), CInt((i + 1) % 2));
+    }
+    for (let j = 0; j < 3; j = j + 1) {
+      for (let i = 0; i < 16; i = i + 1) {
+        nx_frame(CInt(3), CInt(i * 6), CInt(720), CInt(420), CInt(0));
+      }
+      for (let i = 0; i < 16; i = i + 1) {
+        nx_frame(CInt(3), CInt(96 - i * 6), CInt(720), CInt(420), CInt(0));
+      }
+    }
+    for (let i = 0; i < 120; i = i + 1) {
+      nx_frame(CInt(4), CInt(112 + i * 28), CInt(720), CInt(420), CInt(0));
+    }
+    for (let i = 0; i < 12; i = i + 1) {
+      nx_frame(CInt(5), CInt(7), CInt(720 - i * 32), CInt(420 - i * 8), CInt(1));
+    }
+    nx_frame(CInt(6), CInt(0), CInt(720), CInt(420), CInt(0));
+    if (int(nx_run("更新 Updated   運行情報 / Schedule changed")) != 0) { return 1.0; }
+    return 0.0;
+  }
+}

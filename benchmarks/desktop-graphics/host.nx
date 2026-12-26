@@ -1,0 +1,3 @@
+extern "C" function nx_row(text: CStr, x: CInt, y: CInt, width: CInt, height: CInt, color: CInt): CInt;
+extern "C" function nx_frame(phase: CInt, scroll: CInt, width: CInt, height: CInt, edit: CInt): CInt;
+extern "C" function nx_run(replacement: CStr): CInt;
