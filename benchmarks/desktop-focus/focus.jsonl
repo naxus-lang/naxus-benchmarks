@@ -1,0 +1,14 @@
+{"command":"wait","selector":"input","condition":"count","expected":2}
+{"command":"focus","selector":"input","index":0}
+{"command":"fill","selector":"input","index":0,"text":"京"}
+{"command":"wait","selector":"li","condition":"count","expected":2}
+{"command":"press","selector":"input","index":0,"key":"Tab"}
+{"command":"wait","selector":"input","index":1,"condition":"focused"}
+{"command":"fill","selector":"input","index":1,"text":"東京 Tokyo"}
+{"command":"wait","selector":"p","name":"メモ「東京 Tokyo」","condition":"visible"}
+{"command":"press","selector":"input","index":1,"key":"Shift+Tab"}
+{"command":"wait","selector":"input","index":0,"condition":"focused"}
+{"command":"assert","selector":"input","index":0,"condition":"textEquals","text":"京"}
+{"command":"assert","selector":"input","index":1,"condition":"textEquals","text":"東京 Tokyo"}
+{"command":"assert","selector":"li","condition":"count","expected":2}
+{"command":"quit"}
