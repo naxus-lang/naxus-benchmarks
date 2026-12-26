@@ -48,11 +48,11 @@ def check(case, log, status, reference):
     expected = ["start"]
     cycle = ["focus", "resize", "input", "focus", "input"] + CASES[case]
     expected += cycle * count + ["stopped"]
-    require(re.findall(r"^nx (.+)$", log, re.M) == expected, "unexpected event sequence")
-    require(re.findall(r"^nx (?:input|focus)\n(.*)$", log, re.M) ==
+    require(re.findall(r"^(?:nx|adapter) (.+)$", log, re.M) == expected, "unexpected event sequence")
+    require(re.findall(r"^(?:nx|adapter) (?:input|focus)\n(.*)$", log, re.M) ==
             (["first", "a", "second", "b"] + (["bc"] if "input" in CASES[case] else [])) * count,
             "unexpected focus or input")
-    require(re.findall(r"^nx (.+)$", sections[0], re.M) == ["start", "focus"],
+    require(re.findall(r"^(?:nx|adapter) (.+)$", sections[0], re.M) == ["start", "focus"],
             "unexpected event before display")
     live, end = lifetime(log, status, count)
     require(all(n <= ref for n, ref in zip(live, reference[0])) and end <= reference[1],
@@ -65,7 +65,7 @@ def check(case, log, status, reference):
         require(body.count("cleared=1") == 1, "clear count")
         print(case, index, "live_fields=" + live.splitlines()[0])
         require("edited=1 focus=1 resized=1" in body, "controls")
-        require(re.findall(r"^nx (.+)$", body, re.M) == cycle[1:], "cycle notifications")
+        require(re.findall(r"^(?:nx|adapter) (.+)$", body, re.M) == cycle[1:], "cycle notifications")
         actions = CASES[case]
         require(body.count("duplicate ignored") == int(case.startswith("defer")), "duplicate")
         busy = "complete" not in actions
@@ -74,7 +74,7 @@ def check(case, log, status, reference):
         require((closing < stopped) == busy, "worker order")
         require(body.count("worker stopped") == 1, "worker count")
         require(body.count("completion suppressed") == int(busy), "late completion")
-        require("nx " not in body[closing:], "late delivery")
+        require(not re.search(r"^(?:nx |adapter |event=)", body[closing:], re.M), "late delivery")
         require(max(stopped, closing) < body.index("cleared=1") < body.index("closed=1"),
                 "clear order")
         ticks = [int(x) for x in re.findall(r"progress=(\d+)", body)]
@@ -96,21 +96,27 @@ def launch(dest, case, binary):
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--legacy", action="store_true")
     parser.add_argument("--manual", action="store_true")
     args = parser.parse_args()
     root = Path(__file__).resolve().parent
     dest = Path(tempfile.mkdtemp(prefix="m31-events-")).resolve()
     print(dest, flush=True)
-    for name in ("control.m", "host.m", "main.nx", "host.nx", "naxus.toml", "build.sh", "exercise.inc"):
+    for name in ("legacy.sh", "adapter.m", "contract.c", "request-quit.m", "control.m",
+                 "host.m", "main.nx", "host.nx", "naxus.toml", "build.sh", "exercise.inc"):
         shutil.copyfile(root / name, dest / name)
     shutil.copytree(root / "handler", dest / "handler")
-    subprocess.run(["bash", "build.sh"], check=True, cwd=dest)
+    subprocess.run(["bash", "legacy.sh" if args.legacy else "build.sh"], check=True, cwd=dest)
     binary = "out/release/desktop-events"
     if args.manual:
         log, status = launch(dest, "manual", binary)
         print(log)
         lifetime(log, status, 1)
         return status
+    if not args.legacy:
+        for flags in ([], ["complete"]):
+            subprocess.run([dest / "contract", *flags], check=True, timeout=10)
+        print("PASS direct entry, cancellation on error and normal quit", flush=True)
     failed = False
     for case in CASES:
         try:
@@ -121,6 +127,13 @@ def main():
                     "control completion order")
             reference = lifetime(control, code, count)
             log, status = launch(dest, case, binary)
+            if not args.legacy:
+                sizes = re.findall(r"^size=530,200 scale=([0-9.]+)$", log, re.M)
+                scales = re.findall(r"^scale-change=([0-9.]+)$", log, re.M)
+                require(len(sizes) == count and all(float(x) > 0 for x in sizes), "geometry")
+                require(scales == [v for x in sizes for v in ("2" if x == "1" else "1", x)],
+                        "scale sequence or late scale")
+                require(log.count("adapter focus\n") == 2 * count, "adapter callback")
             check(case, log, status, reference)
             print(case, "PASS AppKit", reference[0], "SDK", status, flush=True)
         except (ValueError, subprocess.TimeoutExpired) as error:

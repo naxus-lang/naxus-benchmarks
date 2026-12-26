@@ -22,6 +22,15 @@
         if (self.closing || self.finished)
           return;
         [self.window setContentSize:NSMakeSize(530, 200)];
+#ifdef NX_TEST_SCALE
+        double scale = self.window.backingScaleFactor;
+        double other = scale == 1 ? 2 : 1;
+        [self scaleChanged:other];
+        [self scaleChanged:other];
+        [self windowDidChangeBackingProperties:
+            [NSNotification notificationWithName:NSWindowDidChangeBackingPropertiesNotification
+                                          object:self.window]];
+#endif
         [self key:@"a" code:0];
         [self key:@"\t" code:48];
         [self key:@"b" code:11];

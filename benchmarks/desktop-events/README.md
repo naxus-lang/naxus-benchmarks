@@ -1,10 +1,11 @@
-# M31.1 AppKit イベント試験
+# M31.11 macOS アダプターと M31.1 のイベント試験
 
 Apple Silicon Mac のログイン中の GUI セッションで、専用の開発 SDK を指定します。実行ごとに一時ディレクトリを作り、先頭行にログの保存場所を表示します。
 
 ~~~sh
 export NAXUS_SDK=/absolute/path/to/sdk
 python3 benchmarks/desktop-events/run.py
+python3 benchmarks/desktop-events/run.py --legacy
 python3 benchmarks/desktop-events/run.py --manual
 ~~~
 
@@ -14,15 +15,19 @@ python3 benchmarks/desktop-events/run.py --manual
 
 ## 判定
 
-自動試験は同じホストと操作を AppKit 単体（control.m）と SDK 版で実行します。終了を許可して処理が止まった後に delegate を外し、編集を終了して両欄と共有エディターの値を空にし、取り消し履歴を破棄します。拒否・保留の段階では値を変更しません。試験ログやメモリ全域の消去は保証しません。
+自動試験は同じ操作を AppKit 単体（control.m）と SDK 版で実行します。終了を許可して処理が止まった後に delegate を外し、編集を終了して両欄と共有エディターの値を空にし、取り消し履歴を破棄します。拒否・保留の段階では値を変更しません。試験ログやメモリ全域の消去は保証しません。
 
 - ウィンドウ、所有者、ワーカー、保留要求、終了受理後の UI 通知が残る場合は失敗です。
 - 保持された欄に値、親、編集接続、delegate、操作先、次の入力欄への接続が残る場合も失敗です。
 - macOS 27.3.1 では背面で最初の上欄を AutoFill が保持する例があります。各回で AppKit 単体以下かつ最大 1 欄、初回を超えず終了時にも増えないことを確認します。older は過去の回に属する欄数です。
 - アプリの終了コード 0 は全欄解放、2 は空の切断済み欄の残存、1 は検査失敗です。自動試験の run.py は単体比較を含めて合格時に 0 を返します。手動ではアプリの終了コードを返し、操作順は別にログで確認します。
 
-## 実装範囲
+## SDK と旧試験の違い
 
-main.nx → probe_run → NSApplication.run が起動経路です。AppKit の delegate から probe_event を通して handler/main.nx に同期通知し、Naxus が試験条件に応じて拒否・保留・許可を返します。現在の入力値は呼び出し中にコピーします。終了を許可すると UI への配送を止め、ワーカーに取消を通知します。停止確認はメインキューで受け取ります。アプリ終了要求はいったん NSTerminateCancel で受け、片付け後に NSApp.stop で SDK の入口へ戻ります。単一ウィンドウの試験のため最後のウィンドウを閉じた場合も停止します。
+既定の [build.sh](build.sh) は開発 SDK の libnaxus_desktop.a から platform_macos.o を取り出し、通常の Naxus build で [観測用ホスト](adapter.m) にリンクします。main.nx は C ABI の probe_run を呼び、戻り値を検査します。アダプターが NSApplication.run、実窓と標準入力 2 欄、終了要求、ワーカーの停止と切断を担当します。ログの `nx` は Naxus の起動と復帰、`adapter` は試験用 C 関数の応答です。入力の UTF-8 は呼び出し中にコピーします。閉じる要求とアプリ終了要求の両方で許可後は配送を止め、ワーカーの停止確認後に窓を破棄します。
 
-ADR 0067 の C ABI はコールバックの公開に未対応です。build.sh は試験専用に SDK の生成した LLVM IR の main だけを probe_event に改名し、clang でオブジェクト化します。入口の型が変わった場合はビルドを中止します。製品用の関数公開、再入可能なランタイム、複数ウィンドウ、IME の合格を示す試験ではありません。
+[共通側の試験](contract.c) は AppKit のヘッダーを読み込まず、再入、保留中の重複要求と編集、取消を検査します。SDK の nx_platform_run も別プロセスで直接呼び、通常完了後に [AppKit から終了を要求](request-quit.m) する場合と、初回通知が失敗してワーカーを取り消す場合を検査します。
+
+サイズは実窓の内容領域を 530 × 200 ポイントに変更します。倍率は別の値を 2 回注入し、AppKit の backing 通知を合成して実測値に戻します。同値の重複と、終了受理後・破棄後の倍率変更、遅れて届く完了が配送されると失敗します。異倍率の実画面間の移動は未確認です。
+
+`--legacy` は M31.1 の [旧ビルド](legacy.sh) と host.m、handler/main.nx を比較用に再実行します。ADR 0067 の C ABI にない Naxus 関数の公開を試すため、この経路だけが生成済み LLVM IR の main を probe_event に改名します。既定経路はその手順や関数に依存しません。汎用の Naxus コールバック公開、複数窓、IME はこの試験の対象外です。
