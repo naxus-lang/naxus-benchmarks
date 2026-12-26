@@ -244,6 +244,13 @@ static void watch(NXScreen *s) {
   }
   if (!liveElements)
     liveElements = [NSHashTable weakObjectsHashTable];
+  for (NXPart *p in s.parts.allValues) {
+    if (p.buttonState) {
+      [resources addObject:p.control];
+      [resources addObject:p.buttonState];
+      [resources addObject:buttonMetrics(p)];
+    }
+  }
   for (NXElement *node in s.elements.allValues)
     [liveElements addObject:node];
   [liveScopes addObject:s];
@@ -342,6 +349,8 @@ static void repeat(NXScreen *anchor, int cycles) {
                  });
 }
 
+#include "events.h"
+
 static void extra(void) {
   contracts();
   liveWindows = [NSHashTable weakObjectsHashTable];
@@ -355,16 +364,9 @@ static void extra(void) {
   edit(screen, @"京");
   [screen flush];
   if (expectedStage() == 3) {
-    NSButton *report = (id)parts(screen, 5).firstObject.control;
-    NXMacGraphics *g = screen.canvas.graphics;
-    NSUInteger sent = g.submitted;
-    NSInteger count = actions;
-    [report highlight:YES];
-    CHECK(g.submitted > sent && g.updated && g.reused);
-    pixels(screen);
-    [report highlight:NO];
-    CHECK(actions == count && !screen.pending.count);
-    pixels(screen);
+    buttonEvents(screen);
+    edit(screen, @"京");
+    [screen flush];
   }
   puts("report begin");
   [parts(screen, 5).firstObject.control performClick:nil];
@@ -465,19 +467,23 @@ static void extra(void) {
   CHECK(actions == before + 2 && [snapshot()[0] isEqual:@"大阪"]);
   if (expectedStage() == 3) {
     // Simulate a lost device on the independent window.
+    NXActionView *replaced = (id)parts(other, 5).lastObject.control;
     NXMacGraphics *g = other.canvas.graphics;
     [g stop];
     [other repaint];
     CHECK(!other.canvas && !g.layer.superlayer && !g.layer.contents);
     for (NXPart *p in other.parts.allValues)
       CHECK(!p.customPaint && !p.control.layer.mask);
+    CHECK(!replaced.window && ![replaced accessibilityPerformPress]);
+    CHECK(![other.focusOrder containsObject:replaced]);
+    CHECK([parts(other, 5).lastObject.control isKindOfClass:NSButton.class]);
     edit(other, @"京");
     [other flush];
     [parts(other, 5).lastObject.control performClick:nil];
     [other flush];
     CHECK(!box(other).stringValue.length && parts(other, 6).count == 3);
   }
-  NSButton *clear = (id)parts(screen, 5).lastObject.control;
+  NSControl *clear = parts(screen, 5).lastObject.control;
   NSRect frame = clear.accessibilityFrame;
   id ax = [screen.window accessibilityHitTest:NSMakePoint(NSMidX(frame), NSMidY(frame))];
   CHECK(ax && (ax == clear || ax == clear.cell));
@@ -497,6 +503,12 @@ static void extra(void) {
   ui_action(screen, replay, payload);
   CHECK([snapshot()[0] isEqual:@"京"] && !order.count && !screen.pending.count);
   CHECK(!screen.parts.count && !screen.queue.count);
+  if (expectedStage() == 3) {
+    before = actions;
+    CHECK(![clear accessibilityPerformPress]);
+    [clear performClick:nil];
+    CHECK(actions == before);
+  }
   CHECK(!screen.elements.count && !screen.root.children.count);
   puts("disposed active=0 pending=0 stale=0");
   screen = nil;

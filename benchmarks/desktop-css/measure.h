@@ -49,7 +49,7 @@ static void measured(NXScreen *s) {
     CHECK(NSWidth(field.frame) == width - 40 - NSWidth(report.control.frame));
     CHECK(NSHeight(field.frame) >= field.fittingSize.height);
     CHECK(NSHeight(report.control.frame) >= report.control.fittingSize.height);
-    CHECK([((NSButton *)report.control).attributedTitle attribute:NSForegroundColorAttributeName
+    CHECK([buttonMetrics(report).attributedTitle attribute:NSForegroundColorAttributeName
         atIndex:0 effectiveRange:NULL]);
     if (step == 1)
       shortWidth = NSWidth(report.control.frame);

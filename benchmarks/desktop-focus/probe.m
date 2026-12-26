@@ -6,8 +6,38 @@ static int actions;
 #define NX_UI_BACKGROUND 1
 #import "naxus_desktop.m"
 
+// Exercise both policies without changing the user's keyboard preferences.
+// Choose the application subclass before the SDK creates the singleton.
+@interface FocusApplication : NSApplication
+@end
+@implementation FocusApplication
+- (BOOL)isFullKeyboardAccessEnabled { return YES; }
+@end
+__attribute__((constructor)) static void navigationProbe(void) {
+  if (getenv("NX_TEST_BUTTON_TAB")) {
+    @autoreleasepool {
+      [FocusApplication sharedApplication];
+    }
+  }
+}
+
 static void exercise(NXScreen *s);
 static void verifyCopy(NXScreen *s);
+static void afterTyping(NXScreen *s, NXFieldEditor *note, int remaining) {
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_MSEC),
+                 dispatch_get_main_queue(), ^{
+    @try {
+      if (note.undoManager.groupingLevel && remaining > 0)
+        afterTyping(s, note, remaining - 1);
+      else
+        verifyCopy(s);
+    } @catch (NSException *error) {
+      fprintf(stderr, "copy test: %s\n", error.reason.UTF8String);
+      exit(EXIT_FAILURE);
+    }
+  });
+}
+
 @interface FocusProbe : NSObject
 @end
 @implementation FocusProbe
@@ -56,7 +86,7 @@ static void traverse(NXScreen *s, NSTextField *from, NSTextField *to, BOOL back)
       (void)focused(s, to);
       return;
     }
-    CHECK([next isKindOfClass:NSButton.class] && s.window.firstResponder == next);
+    CHECK(([next isKindOfClass:NSButton.class] || [next isKindOfClass:NXActionView.class]) && s.window.firstResponder == next);
     v = next;
   }
   CHECK(NO);
@@ -122,6 +152,12 @@ static FocusDrag *selectionDrag(NXFieldEditor *source, NSPoint drop) {
 
 static void exercise(NXScreen *s) {
   CHECK(s.focusOrder.count == 5);
+  if (getenv("NX_TEST_BUTTON_TAB")) {
+    CHECK(NSApp.fullKeyboardAccessEnabled);
+    CHECK([s.focusOrder[1] isKindOfClass:NXActionView.class]);
+    CHECK(s.focusOrder[0].nextValidKeyView == s.focusOrder[1]);
+    CHECK(s.focusOrder[2].previousValidKeyView == s.focusOrder[1]);
+  }
   NSTextField *search = (id)s.focusOrder[0], *memo = (id)s.focusOrder[2];
   CHECK([search isKindOfClass:NSTextField.class] && [memo isKindOfClass:NSTextField.class]);
   CHECK(s.window.initialFirstResponder == search);
@@ -208,15 +244,7 @@ static void exercise(NXScreen *s) {
   CHECK(NSEqualRanges(note.selectedRange, NSMakeRange(0, 2)));
   CHECK(actions == 0);
   // A user drop is a later event. Let AppKit close the typing undo group.
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_MSEC),
-                 dispatch_get_main_queue(), ^{
-    @try {
-      verifyCopy(s);
-    } @catch (NSException *error) {
-      fprintf(stderr, "copy test: %s\n", error.reason.UTF8String);
-      exit(EXIT_FAILURE);
-    }
-  });
+  afterTyping(s, note, 49);
 }
 
 static void verifyCopy(NXScreen *s) {

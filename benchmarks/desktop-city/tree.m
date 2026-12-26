@@ -13,8 +13,27 @@ static void update(NXTree *s, NSArray *rows) {
   s.draft = nil;
 }
 
+static void inputStates(void) {
+  NXElement *node = [NXElement new];
+  node.layout = (NXLayout){.frame = {2, 3, 30, 40}, .visible = {4, 5, 10, 15}};
+  CHECK(buttonContains(node, 4, 5) && buttonContains(node, 13.99, 19.99));
+  CHECK(!buttonContains(node, 3, 5) && !buttonContains(node, 4, 4));
+  CHECK(!buttonContains(node, 14, 5) && !buttonContains(node, 4, 20));
+  NXButtonState *state = [NXButtonState new];
+  CHECK(![state pointer:NXDown inside:NO] && ![state pointer:NXUp inside:YES]);
+  CHECK(![state pointer:NXDown inside:YES] && state.pressed);
+  CHECK(![state pointer:NXCancel inside:YES] && ![state pointer:NXUp inside:YES]);
+  state.focused = YES;
+  CHECK(![state activation:NXSpace down:YES repeat:NO composing:NO] && state.pressed);
+  CHECK(![state activation:NXSpace down:NO repeat:NO composing:YES] && !state.pressed);
+  CHECK(![state activation:NXReturn down:YES repeat:NO composing:YES] && !state.pressed);
+  CHECK(![state activation:NXReturn down:NO repeat:NO composing:NO]);
+  puts("PASS input states and clipped edges");
+}
+
 int main(void) {
   @autoreleasepool {
+    inputStates();
     NXTree *s = [NXTree new];
     ui_attach(s, 1);
     __weak NXElement *removed;
@@ -28,10 +47,10 @@ int main(void) {
         (void)width;
         return (NXLayoutSize){80, 22};
       });
-      NSArray<NXPaint *> *list = displayList(s.root, 3, ^BOOL(NXElement *node) {
+      NSArray<NXPaint *> *list = displayList(s.root, 3, ^NXButtonState *(NXElement *node) {
         (void)node;
         CHECK(0);
-        return NO;
+        return nil;
       });
       CHECK(list.count == 2 && list[0].op == NXFill && list[1].op == NXText);
       CHECK([list[1].text isEqual:@"A"] && list[1].clip.height == 12);

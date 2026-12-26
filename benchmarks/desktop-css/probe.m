@@ -9,11 +9,11 @@ static int actions;
 @import IOSurface;
 
 // Inspect the actual surface, including the first pixel outside the clip.
-static void buttonPixels(NXScreen *s, NSButton *button) {
+static void buttonPixels(NXScreen *s, NSControl *button) {
   if (![NSProcessInfo.processInfo.environment[@"NX_UI_PAINT_STAGE"] isEqual:@"3"])
     return;
-  NXPart *p = ((NXButton *)button).part;
-  CHECK(p.customPaint && button.layer.mask);
+  NXPart *p = ((NXActionView *)button).part;
+  CHECK(p.buttonState && p.customPaint && button.layer.mask);
   IOSurfaceRef image = (__bridge IOSurfaceRef)s.canvas.graphics.layer.contents;
   CHECK(image && !IOSurfaceLock(image, kIOSurfaceLockReadOnly, NULL));
   int scale = s.window.backingScaleFactor;
@@ -102,6 +102,13 @@ static void verifyShortcuts(NXScreen *screen, NSTextField *field) {
   for (NSMenuItem *item in menu.itemArray)
     if ([@[@"a", @"x", @"c", @"v", @"z"] containsObject:item.keyEquivalent.lowercaseString])
       CHECK(!item.enabled);
+  NSRange marked = editor.markedRange;
+  NSString *composing = editor.string.copy;
+  shortcut(window, @"z", NO);
+  shortcut(window, @"z", YES);
+  shortcut(window, @"a", NO);
+  CHECK(editor.hasMarkedText && NSEqualRanges(editor.markedRange, marked));
+  CHECK([editor.string isEqual:composing] && actions == before + 6);
   [editor setMarkedText:@"" selectedRange:NSMakeRange(0, 0)
        replacementRange:NSMakeRange(NSNotFound, 0)];
   [screen flush];
@@ -155,12 +162,12 @@ static void verifyComposition(NXScreen *screen, NSTextField *field) {
   puts("PASS IME cancel insertion, cancel replacement, commit and blur");
 }
 
-static BOOL hitsButton(NSView *root, NSButton *button, CGFloat offset) {
+static BOOL hitsButton(NSView *root, NSControl *button, CGFloat offset) {
   NSPoint point = NSMakePoint(NSMidX(button.frame), NSMinY(button.frame) + offset);
   return [root hitTest:[button.superview convertPoint:point toView:root.superview]] == button;
 }
 
-static void verifyViewport(NXScreen *s, NSTextField *field, NSButton *button,
+static void verifyViewport(NXScreen *s, NSTextField *field, NSControl *button,
                            NSString *variant) {
   BOOL scrollable = ![variant isEqual:@"clip"];
   BOOL fits = [variant isEqual:@"fit"] || [variant isEqual:@"forced"];
@@ -255,7 +262,7 @@ static void verify(void) {
     return;
   }
   NSTextField *field = nil;
-  NSButton *button = nil, *clear = nil;
+  NSControl *button = nil, *clear = nil;
   for (NXPart *part in s.parts.allValues) {
     if (part.kind == 4)
       field = (id)part.control;
@@ -270,8 +277,9 @@ static void verify(void) {
   CHECK(field.font.pointSize == 16 && button.font.pointSize == 14);
   CHECK(field.drawsBackground && field.backgroundColor.redComponent > 0.94);
   CHECK(fabs(field.textColor.redComponent - 24.0/255) < 0.001);
-  CHECK(CGColorEqualToColor(button.layer.backgroundColor, rgbColor(@0x2563eb).CGColor));
-  CHECK([button.attributedTitle attribute:NSForegroundColorAttributeName atIndex:0 effectiveRange:NULL]);
+  NSButton *metrics = buttonMetrics([(id)button part]);
+  CHECK(CGColorEqualToColor(metrics.layer.backgroundColor, rgbColor(@0x2563eb).CGColor));
+  CHECK([metrics.attributedTitle attribute:NSForegroundColorAttributeName atIndex:0 effectiveRange:NULL]);
   CHECK([s.window makeFirstResponder:field]);
   NSTextView *editor = (id)field.currentEditor;
   editor.string = @"京";

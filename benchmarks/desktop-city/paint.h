@@ -29,8 +29,8 @@ static void pixels(NXScreen *s) {
   CGContextScaleCTM(full, scale, -scale);
   [NSGraphicsContext saveGraphicsState];
   NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:full flipped:YES];
-  for (NXPaint *p in displayList(s.root, expectedStage(), ^BOOL(NXElement *e) {
-    return ((NXPart *)e).control.cell.isHighlighted;
+  for (NXPaint *p in displayList(s.root, expectedStage(), ^NXButtonState *(NXElement *e) {
+    return ((NXPart *)e).buttonState;
   }))
     rasterCommand(p);
   [NSGraphicsContext restoreGraphicsState];
@@ -50,6 +50,17 @@ static void pixels(NXScreen *s) {
     NXBox b = p.layout.visible;
     if (b.height < 20)
       continue;
+    // Sample the two border widths independently of the command list.
+    if (p.buttonState && b.width > 10 && b.y == p.layout.frame.y) {
+      int edge = (int)(b.y * scale) * w + (int)((b.x + 5) * scale);
+      if (p.buttonState.focused) {
+        CHECK(data[edge] == 0xff0066db && data[edge + w * scale] == 0xff0066db);
+      } else if (p.buttonState.hovered) {
+        CHECK(data[edge] == 0xff363640);
+      }
+      if (p.buttonState.pressed)
+        CHECK(data[edge + 3 * w * scale] == 0xffbdbdbd);
+    }
     int ink = 0;
     for (int y = (b.y + 2) * scale; y < (b.y + b.height - 2) * scale; y++)
       for (int x = (b.x + 2) * scale; x < (b.x + b.width - 2) * scale; x++)
@@ -77,7 +88,7 @@ static void longList(NXScreen *s, int slot, NSArray *old) {
   for (NXPart *p in parts(s, 6))
     visible += p.layout.visible.height > 0;
   int commands = 0;
-  for (NXPaint *p in displayList(s.root, expectedStage(), ^BOOL(NXElement *e) { (void)e; return NO; }))
+  for (NXPaint *p in displayList(s.root, expectedStage(), ^NXButtonState *(NXElement *e) { (void)e; return nil; }))
     commands += [p.text hasPrefix:@"都市 City"];
   CHECK(commands == visible && visible > 0 && visible < 15);
   many[0] = @[@100, @"変更後"];

@@ -63,8 +63,8 @@ static void edit(NXScreen *s, NSString *word) {
   [NSNotificationCenter.defaultCenter postNotificationName:NSControlTextDidChangeNotification object:f];
 }
 static void click(NXScreen *s, NSString *text) {
-  NSButton *button = (id)find(s, 5, text).control;
-  CHECK(button && button.action);
+  NSControl *button = find(s, 5, text).control;
+  CHECK(button && (button.action || [button isKindOfClass:NXActionView.class]));
   [button performClick:nil];
   [s flush];
 }

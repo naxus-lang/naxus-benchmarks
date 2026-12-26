@@ -64,6 +64,11 @@ def main():
         for check in ('isolated history', 'copy, cancellation and insertion', 'focus'):
             assert 'PASS ' + check in log, check
             print('O' + opt, 'PASS', check, flush=True)
+        env = dict(os.environ, NX_UI_PAINT_STAGE='3', NX_TEST_BUTTON_TAB='1')
+        log = run(probe, cwd=out, env=env)
+        (out / ('buttons-' + opt + '.log')).write_text(log)
+        assert 'PASS focus' in log
+        print('O' + opt, 'PASS Tab and Shift+Tab including painted buttons', flush=True)
 
 
 if __name__ == '__main__':

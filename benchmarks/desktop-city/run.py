@@ -198,7 +198,10 @@ def main():
             compare(log, oracle)
             presses.append(next(line for line in log.splitlines() if line.startswith('AX ')))
             print(profile, 'paint stage', stage, 'PASS', flush=True)
-        assert len(set(presses)) == 1, presses
+        assert len(set(presses[:3])) == 1 and presses[0].endswith('delta 1'), presses
+        assert presses[3] == 'AX NXActionView pressed 1 delta 1', presses
+        assert 'PASS button events' in log
+        print(presses[3])
         print(presses[0])
         print(next(line for line in log.splitlines() if line.startswith('1000 rows')))
         repeated = run(driver, cwd=out, env=dict(os.environ, NX_CITY_REPEAT='1', NX_UI_PAINT_STAGE='3'))
