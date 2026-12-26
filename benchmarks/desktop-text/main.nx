@@ -1,0 +1,9 @@
+import { nx_text } from "./host.nx";
+
+class App {
+  run() {
+    let status = nx_text("東京 Tokyo から大阪 Osaka へ移動します。", "次の停車駅 Next stop は  です。", CInt(160), CInt(256), CInt(16));
+    if (int(status) != 0) { return 1.0; }
+    return 0.0;
+  }
+}

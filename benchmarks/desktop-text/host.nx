@@ -1,0 +1,1 @@
+extern "C" function nx_text(sentence: CStr, destination: CStr, narrow: CInt, wide: CInt, size: CInt): CInt;
