@@ -4,15 +4,10 @@ static void observe(id, const char *, NSInteger);
 static void capture(id, id (*)(id, id), id);
 #define NX_UI_REPLAY(s, m, a) capture(s, m, a)
 #define NX_UI_TRACE(scope, kind, index) observe(scope, kind, index)
+#define NX_UI_BACKGROUND 1
 #import "naxus_desktop.m"
 
-#define CHECK(expr)                                                            \
-  do {                                                                         \
-    if (!(expr)) {                                                             \
-      fprintf(stderr, "check failed line %d: %s\n", __LINE__, #expr);          \
-      abort();                                                                 \
-    }                                                                          \
-  } while (0)
+#include "check.h"
 static NXScreen *screen;
 static NSMutableArray *order, *nodes;
 static NSInteger actions, evaluations, writes[4];

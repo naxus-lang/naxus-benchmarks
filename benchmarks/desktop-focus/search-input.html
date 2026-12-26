@@ -1,0 +1,5 @@
+<div class="panel">
+  <p class="caption">検索</p>
+  <input class="query" #keyword [value]="value" (input)="change(keyword.value)">
+  <button type="button" class="report" (click)="preset()">京で検索</button>
+</div>

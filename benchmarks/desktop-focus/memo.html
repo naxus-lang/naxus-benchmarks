@@ -1,0 +1,5 @@
+<div class="panel">
+  <p class="caption">メモ</p>
+  <input class="memo" #note [value]="memo" (input)="write(note.value)">
+</div>
+<p class="preview">メモ「{{ memo }}」</p>

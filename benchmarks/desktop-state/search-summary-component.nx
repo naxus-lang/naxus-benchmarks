@@ -1,0 +1,40 @@
+import { Store } from '@naxus/store/store';
+import { SearchState } from './search-state.nx';
+
+@Component({
+  selector: "app-search-summary",
+  templateUrl: "./search-summary.html",
+  styleUrl: "./summary.css"
+})
+class SearchSummaryComponent {
+  @Input({ required: true })
+  value: int = 0;
+
+  @Output()
+  searched: EventEmitter<string> = new EventEmitter<string>();
+
+  query: string = "";
+
+  constructor(private store: Store<SearchState>) {}
+
+  onChanges(): void {
+    console.log("summary changed");
+  }
+
+  onInit(): void {
+    console.log("summary init");
+    this.store.select(SearchState.keyword).subscribe(this, q => this.show(q));
+  }
+
+  show(query: string): void {
+    this.query = query;
+  }
+
+  preset(): void {
+    this.searched.emit("大阪");
+  }
+
+  onDestroy(): void {
+    console.log("summary destroyed");
+  }
+}

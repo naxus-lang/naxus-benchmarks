@@ -1,0 +1,8 @@
+<label>都市名 / City</label>
+<div class="panel">
+  <input class="query" #keyword [value]="value" (input)="change(keyword.value)">
+  <p>検索例　「京」で東京と京都</p>
+  <p>「大阪」で大阪のみ</p>
+  <p>空欄で全都市を表示</p>
+  <button type="button" class="report" (click)="report()">件数を確認</button>
+</div>

@@ -1,6 +1,7 @@
 // No SDK headers, generated code, or search logic. Keep an anchor window open
 // while repeating the same immediate edit/close sequence as probe.m.
 @import AppKit;
+#include "check.h"
 @interface Control : NSObject <NSApplicationDelegate, NSTextFieldDelegate>
 @property(strong) NSWindow *anchor;
 @property(strong) NSHashTable *fields, *windows;
@@ -23,12 +24,10 @@
   return w;
 }
 - (void)step {
-  if (self.windows.allObjects.count)
-    abort();
+  CHECK(!self.windows.allObjects.count);
   for (NSTextField *f in self.fields.allObjects)
-    if (f.window || f.superview || f.stringValue.length || f.target ||
-        f.action || f.currentEditor || f.nextKeyView || f.delegate)
-      abort();
+    CHECK(!f.window && !f.superview && !f.stringValue.length && !f.target &&
+          !f.action && !f.currentEditor && !f.nextKeyView && !f.delegate);
   if (self.cycle)
     printf("cycle=%ld fields=%lu\n", self.cycle, self.fields.allObjects.count);
   if (self.cycle == 15) {
@@ -53,8 +52,7 @@
   [self.fields addObject:f];
   [w makeFirstResponder:f];
   NSTextView *e = (id)f.currentEditor;
-  if (!e)
-    abort();
+  CHECK(e);
   e.string = @"京";
   e.selectedRange = NSMakeRange(0, 1);
   [NSNotificationCenter.defaultCenter
@@ -82,7 +80,6 @@
   self.windows = [NSHashTable weakObjectsHashTable];
   self.fields = [NSHashTable weakObjectsHashTable];
   self.anchor = [self open];
-  [NSApp activate];
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 600 * NSEC_PER_MSEC),
                  dispatch_get_main_queue(), ^{
                    [self step];

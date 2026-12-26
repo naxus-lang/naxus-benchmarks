@@ -1,0 +1,68 @@
+"""Build the two-field variant without changing the M31.5 comparison."""
+import os
+from pathlib import Path
+import runpy
+import shutil
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+state = runpy.run_path(str(HERE.parent / 'desktop-state/run.py'))
+run, replace = state['run'], state['replace']
+
+
+def example(out):
+    native, web = state['example'](out)
+    for app in (native, web):
+        folder = app / 'features/search'
+        shutil.copyfile(HERE / 'search-input.html', folder / 'search-input.html')
+        shutil.copyfile(HERE / 'fields.css', folder / 'search-input.css')
+        component = folder / 'search-component.nx'
+        replace(component, '  templateUrl:', '  styleUrl: "./search-input.css",\n  templateUrl:')
+        replace(component, '  query: string', '''  memo: string = "";
+
+  write(text: string): void {
+    this.memo = text;
+  }
+
+  query: string''')
+        replace(folder / 'search.html', '<h1>都市名検索</h1>', '<h1>都市検索とメモ</h1>')
+        replace(folder / 'search.html', '<app-search-summary',
+                (HERE / 'memo.html').read_text() + '<app-search-summary')
+    assert state['common'](native) == state['common'](web)
+    return native, web
+
+
+def main():
+    if not __debug__:
+        raise RuntimeError('Python assertions required')
+    sdk = Path(os.environ['NAXUS_SDK'])
+    assert sdk.is_absolute()
+    out = Path(tempfile.mkdtemp(prefix='desktop-focus-')).resolve()
+    print(out, flush=True)
+    run('shasum', '-a', '256', '--check', '--quiet', 'SHA256SUMS', cwd=sdk)
+    compiler = sdk / 'bin/naxus-compiler'
+    cli = sdk / 'bin/naxus'
+    print(run(cli, '--version', cwd=out), state['digest'](compiler), flush=True)
+    native, web = example(out)
+    for case in (native, web):
+        run(cli, 'check', cwd=case)
+        run(cli, 'build', '--release', cwd=case)
+    module = out / 'desktop.ll'
+    run(compiler, 'compile', 'main.nx', '-o', module, cwd=native)
+    if '--build-only' in sys.argv:
+        return
+    for opt in ('0', '2'):
+        probe = out / ('focus-' + opt)
+        run('/usr/bin/clang', '-fobjc-arc', '-fmodules', f'-fmodules-cache-path={out}/modules',
+            '-Wall', '-Wextra', '-Werror', '-Wno-override-module', '-O'+opt,
+            '-I', sdk / 'runtime', HERE / 'probe.m', module, '-o', probe, cwd=out)
+        log = run(probe, cwd=out)
+        (out / ('focus-' + opt + '.log')).write_text(log)
+        for check in ('isolated history', 'copy, cancellation and insertion', 'focus'):
+            assert 'PASS ' + check in log, check
+            print('O' + opt, 'PASS', check, flush=True)
+
+
+if __name__ == '__main__':
+    main()

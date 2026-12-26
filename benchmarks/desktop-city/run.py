@@ -66,13 +66,20 @@ class App {
         ('search.html', '<h1>', '<h1 style="color:red">', 'unknown attribute', 'style'),
         ('search-input.html', '(input)', '(blur)', 'unknown event', 'blur'),
         ('search-input.html', 'keyword.value', 'keyword.ownerDocument', 'unknown field', 'ownerDocument'),
-        ('search-component.nx', 'templateUrl:', 'styleUrl: "./a.css", templateUrl:', 'desktop CSS', 'styleUrl'),
+        ('search-component.nx', 'templateUrl:', 'styleUrl: "./a.css", templateUrl:', 'missing or external desktop CSS ./a.css', 'styleUrl'),
+        ('search-component.nx', 'templateUrl:', 'styleUrl: "./a.txt", templateUrl:', 'relative .css', 'styleUrl'),
+        ('search-component.nx', 'templateUrl:', 'styleUrl: "/a.css", templateUrl:', 'relative .css', 'styleUrl'),
+        ('search-component.nx', 'templateUrl:', 'styleUrl: "./link.css", templateUrl:', 'external desktop CSS', 'styleUrl'),
         ('search-component.nx', 'import { Store }', "import { BrowserApplication } from '@naxus/browser/browser-application';\nimport { Store }", 'NX2604', "'@naxus/browser"),
         ('search-input.html', 'change(keyword.value)', 'change(count)', 'string', 'count'),
     ]):
         case = out / f'negative-{i}'
         prepare(case)
         path = case / 'features/search' / name
+        if './link.css' in new:
+            outside = case / 'outside.css'
+            outside.write_text('')
+            (path.parent / 'link.css').symlink_to(outside)
         src = path.read_text()
         assert old in src
         path.write_text(src.replace(old, new, 1))

@@ -1,0 +1,16 @@
+import { NativeResource } from '@naxus/io/native-resource';
+
+@NativeResource("nx_note_free")
+extern type Note;
+
+extern "C" function nx_note_new(): NativeHandle<Note>?;
+extern "C" function nx_note_free(note: NativeHandle<Note>): void;
+extern "C" function nx_note_next(note: NativeHandle<Note>): CInt;
+extern "C" function nx_note_guard(note: NativeHandle<Note>): CInt;
+extern "C" function nx_note_prepare(note: NativeHandle<Note>, command: CInt): CInt;
+@BorrowedFrom("note")
+extern "C" function nx_note_path(note: NativeHandle<Note>): CStr;
+@BorrowedFrom("note")
+extern "C" function nx_note_content(note: NativeHandle<Note>): CStr;
+extern "C" function nx_note_scalar(note: NativeHandle<Note>, scalar: CInt): void;
+extern "C" function nx_note_finish(note: NativeHandle<Note>, command: CInt, error: CInt): void;

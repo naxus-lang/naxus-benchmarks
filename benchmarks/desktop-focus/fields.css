@@ -1,0 +1,7 @@
+.panel { display: flex; flex-direction: row; padding: 8px; gap: 8px; }
+.caption { width: 48px; height: 28px; color: #263954; font-size: 15px; }
+input { flex: 1; min-width: 80px; height: 32px; font-family: system-ui; font-size: 16px; color: #182134; }
+.query { background-color: #eef5ff; }
+.memo { background-color: #fff7e5; }
+.report { width: 100px; height: 32px; font-size: 14px; color: white; background-color: #2563eb; }
+.preview { font-size: 14px; color: #654521; }
