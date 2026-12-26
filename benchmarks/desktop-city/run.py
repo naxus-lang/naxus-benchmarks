@@ -163,7 +163,7 @@ def main():
     run(sdk / 'bin/naxus-compiler', 'compile', 'main.nx', '-o', module, cwd=folder)
     ir = module.read_text()
     assert 'define internal i32 @desktop_event(' in ir and 'call i32 @ui_run(ptr @desktop_event)' in ir
-    assert 'probe_event' not in ir
+    assert 'probe_event' not in ir and 'call void @ui_group(' in ir
     for opt, profile in [('0', 'debug'), ('2', 'release')]:
         run(cli, 'build', *(['--release'] if opt == '2' else []), cwd=folder)
         binary = folder / 'out' / profile / 'store-search'
@@ -172,6 +172,12 @@ def main():
         assert 'AppKit.framework' in deps
         assert not re.search(r'WebKit|WebView|JavaScriptCore|_JSContext|_JSObject|_dlopen|_execv|_posix_spawn', deps + ir)
         assert not list(folder.rglob('*.mjs')) and not list(folder.rglob('*.js'))
+        tree = out / f'tree-{profile}'
+        run('/usr/bin/clang', '-fobjc-arc', '-fmodules', f'-fmodules-cache-path={out}/modules',
+            '-Wall', '-Wextra', '-Werror', '-O'+opt, '-I', sdk / 'runtime',
+            HERE / 'tree.m', '-o', tree, cwd=out)
+        assert 'AppKit' not in run('otool', '-L', tree, cwd=out)
+        print(profile, run(tree, cwd=out).strip(), flush=True)
         control = out / f'control-{profile}'
         run('/usr/bin/clang', '-fobjc-arc', '-fmodules', f'-fmodules-cache-path={out}/modules',
             '-Wall', '-Wextra', '-Werror', '-O'+opt, HERE / 'control.m', '-o', control, cwd=out)

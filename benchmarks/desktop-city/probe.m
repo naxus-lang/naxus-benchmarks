@@ -9,7 +9,7 @@ static void capture(id, id (*)(id, id), id);
 
 #include "check.h"
 static NXScreen *screen;
-static NSMutableArray *order, *nodes;
+static NSMutableArray *order, *nodes, *controls;
 static NSInteger actions, evaluations, writes[4];
 static NXMethod replay;
 static id payload;
@@ -84,15 +84,39 @@ static void edit(NXScreen *s, NSString *text) {
 }
 static NSArray *rows(void) {
   NSMutableArray *r = [NSMutableArray new];
-  for (NXPart *p in parts(screen, 6)) {
-    if (![nodes containsObject:p.control])
-      [nodes addObject:p.control];
+  NSArray<NXPart *> *visible = parts(screen, 6);
+  NXElement *input = parts(screen, 4).firstObject;
+  CHECK(input.parent.kind == 3 && input.parent.parent.kind == 8);
+  CHECK(input.parent.parent.parent == screen.root);
+  CHECK(input.owner == input.parent.parent.owner);
+  NXElement *branch = screen.root.children[4];
+  CHECK(branch.kind == 9 && branch.children.count == 1);
+  NXElement *content = branch.children.firstObject;
+  if (!visible.count)
+    CHECK(content.kind == 2 && !content.children.count);
+  else {
+    CHECK(content.kind == 10 && content.children.count == 1);
+    NXElement *loop = content.children.firstObject;
+    CHECK(loop.kind == 11 && [loop.children isEqual:visible]);
+  }
+  for (NXPart *p in visible) {
+    CHECK(p.parent.parent == content && screen.elements[p.key] == p);
+    CHECK([p.text isEqual:p.control.stringValue]);
+    if (![nodes containsObject:p]) {
+      [nodes addObject:p];
+      [controls addObject:p.control];
+    }
+    CHECK([nodes indexOfObjectIdenticalTo:p] ==
+          [controls indexOfObjectIdenticalTo:p.control]);
     [r addObject:[NSString
                      stringWithFormat:
                          @"%@%c", p.control.stringValue,
                          (int)('A' +
-                               [nodes indexOfObjectIdenticalTo:p.control])]];
+                               [nodes indexOfObjectIdenticalTo:p])]];
   }
+  for (NXPart *prior in nodes)
+    if (![visible containsObject:prior])
+      CHECK(!prior.parent && !prior.control.superview && screen.elements[prior.key] != prior);
   return r;
 }
 static NSArray *snapshot(void) {
@@ -142,6 +166,7 @@ static void record(NSString *phase) {
 static void extra(void);
 static void repeat(NXScreen *, int);
 static NSHashTable *liveWindows, *liveFields, *liveScopes;
+static NSHashTable *liveElements;
 static void step(NSUInteger index) {
   NSArray *inputs = @[ @"京", @"大阪", @"札幌", @"" ];
   if (index < inputs.count) {
@@ -167,6 +192,7 @@ static void step(NSUInteger index) {
   @autoreleasepool {
     order = [NSMutableArray new];
     nodes = [NSMutableArray new];
+    controls = [NSMutableArray new];
     [NSNotificationCenter.defaultCenter
         addObserverForName:NSApplicationDidFinishLaunchingNotification
                     object:nil
@@ -200,6 +226,10 @@ static void step(NSUInteger index) {
 @end
 
 static void watch(NXScreen *s) {
+  if (!liveElements)
+    liveElements = [NSHashTable weakObjectsHashTable];
+  for (NXElement *node in s.elements.allValues)
+    [liveElements addObject:node];
   [liveScopes addObject:s];
   [liveFields addObject:box(s)];
   [liveWindows addObject:s.window];
@@ -209,6 +239,7 @@ static void verifyDetached(void) {
           liveWindows.allObjects.count, liveScopes.allObjects.count,
           liveFields.allObjects.count);
   CHECK(!liveWindows.allObjects.count && !liveScopes.allObjects.count);
+  CHECK(!liveElements.allObjects.count);
   for (NSTextField *f in liveFields.allObjects) {
     CHECK(!f.stringValue.length && !f.window && !f.superview && !f.delegate &&
           !f.target && !f.action && !f.currentEditor && !f.nextKeyView);
@@ -332,7 +363,9 @@ static void extra(void) {
   CHECK(empty == parts(screen, 2).lastObject.control && order.count == 1);
   edit(screen, @"京");
   [screen flush];
-  NSControl *row = parts(screen, 6).firstObject.control;
+  NXPart *first = parts(screen, 6).firstObject;
+  NXPart *second = parts(screen, 6).lastObject;
+  NSControl *row = first.control;
   reset();
   edit(screen, @"札幌");
   edit(screen, @"京");
@@ -352,11 +385,18 @@ static void extra(void) {
   [screen send:NXRender part:nil value:nil];
   CHECK(row == parts(screen, 6).firstObject.control &&
         parts(screen, 6).count == 2);
+  CHECK(first.parent.children.firstObject == first && !screen.draft);
+  ui_set(screen, key.intValue, @[ old[1], old[0] ]);
+  [screen send:NXRender part:nil value:nil];
+  CHECK(first.parent.children.firstObject == second &&
+        first.parent.children.lastObject == first);
+  CHECK(parts(screen, 6).firstObject == second && first.control == row);
   ui_set(screen, key.intValue, old);
   [screen send:NXRender part:nil value:nil];
   CHECK(row == parts(screen, 6).firstObject.control);
   NXPart *stale = parts(screen, 4).firstObject;
   [screen send:NXDetach part:nil value:nil];
+  CHECK(!stale.parent && !screen.elements[stale.key]);
   CHECK(screen.subscriptions.count == 3 && !screen.outputs.count);
   [screen send:NXAttach part:nil value:nil];
   [screen send:NXRender part:nil value:nil];
@@ -380,9 +420,12 @@ static void extra(void) {
   ui_action(screen, replay, payload);
   CHECK([snapshot()[0] isEqual:@"京"] && !order.count && !screen.pending.count);
   CHECK(!screen.parts.count && !screen.queue.count);
+  CHECK(!screen.elements.count && !screen.root.children.count);
   puts("disposed active=0 pending=0 stale=0");
   screen = nil;
+  CHECK(!stale.parent);
   [nodes removeAllObjects];
+  [controls removeAllObjects];
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 200 * NSEC_PER_MSEC),
                  dispatch_get_main_queue(), ^{
                    verifyDetached();
