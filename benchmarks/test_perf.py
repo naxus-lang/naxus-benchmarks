@@ -1,3 +1,4 @@
+from copy import deepcopy
 import json
 import os
 import re
@@ -10,6 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import vsa
+import unused
 from async_languages import CASES, LANGUAGES, parse, render, workload
 from adapter import COMPILER, OUTPUT, HERE, compiler_sources, digest, extract_baseline, fingerprint, inputs, prebuilt
 from measure import paired
@@ -24,6 +26,59 @@ from stress import cases, reference
 from stress_inputs import generics, graph, graph_answer
 from perf import validate
 from report import compare, markdown, verdict
+
+
+class UnusedFeatureRegression(unittest.TestCase):
+    def reports(self):
+        native = {"samples": {"build_ms": [20] * 7, "process_ms": [4] * 7,
+                              "runtime_rss_bytes": [65536] * 7, "executable_bytes": [512]},
+                  "details": {"libraries": ["libSystem"], "output": "ok"}}
+        web = {"samples": {"build_ms": [10] * 7, "js_bytes": [410]},
+               "details": {"build": "original", "hit": "original", "edit": "edited"}}
+        # U2 can take longer than A02 without a regression between SDKs.
+        cases = {"plain": native, "dead": deepcopy(native), "A02": web, "U2": deepcopy(web)}
+        cases["U2"]["samples"]["build_ms"] = [15] * 7
+        return {"baseline": {"cases": cases}, "target": {"cases": deepcopy(cases)},
+                "rules": json.loads((HERE / "thresholds.json").read_text()), "paired": True}
+
+    def test_compare_matched_inputs_and_report_each_metric(self):
+        data = self.reports()
+        self.assertEqual({row[-1] for row in unused.checks(data)}, {"OK"})
+        dead = data["target"]["cases"]["dead"]
+        for values in dead["samples"].values():
+            values[:] = [x * 2 for x in values]
+        dead["details"]["libraries"].append("new.dylib")
+        flags = {key for name, key, _, _, status in unused.checks(data)
+                 if name == "dead" and status == "REVIEW"}
+        self.assertEqual(flags, set(dead["samples"]) | {"libraries +new.dylib"})
+
+    def test_unused_import_cannot_change_js_or_pull_in_libpq(self):
+        data = self.reports()
+        for side in ("baseline", "target"):
+            data[side]["cases"]["plain"]["details"]["libraries"].append("/lib/libpq.5.dylib")
+        data["target"]["cases"]["U2"]["details"]["edit"] = "different but same size"
+        flags = {key for _, key, _, _, status in unused.checks(data) if status == "REVIEW"}
+        self.assertEqual(flags, {"edit JS differs from A02", "unreachable libpq linked"})
+
+    def test_chunks_count_even_if_main_is_unchanged(self):
+        with TemporaryDirectory() as tmp:
+            entry = Path(tmp) / "main.mjs"
+            with self.assertRaises(ValueError):
+                unused.scripts(entry)
+            entry.write_text("a")
+            before = unused.scripts(entry)
+            (entry.parent / "chunk.js").write_text("b")
+            self.assertNotEqual(before, unused.scripts(entry))
+
+    def test_strict_preserves_report_before_exit(self):
+        with TemporaryDirectory() as tmp:
+            out = Path(tmp) / "report.json"
+            cmd = ["unused", "--sdk", "new", "--baseline-sdk", "old", "--strict", "--out", str(out)]
+            result = {"mode": "comparison", "counts": {"REVIEW": 1}, "summary": []}
+            with patch.object(sys, "argv", cmd), patch.object(unused, "execute", return_value=result), \
+                    patch("builtins.print"):
+                self.assertEqual(unused.main(), 2)
+            self.assertEqual(json.loads(out.read_text()), result)
 
 
 class VerticalSlices(unittest.TestCase):

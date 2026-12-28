@@ -1,0 +1,6 @@
+import { PQconnectdb } from '@naxus/orm/pg-ffi';
+
+class OptionalFeature {
+  connect(): void { let db = PQconnectdb("never reached"); }
+  label(): string { return "used"; }
+}
