@@ -1,5 +1,7 @@
 # Naxus Benchmarks
 
+[Report an issue / 不具合・改善の報告](https://github.com/naxus-lang/naxus-docs/issues) · 公開できる最小例と対象リポジトリを記載してください。
+
 [Naxus コンパイラ](https://github.com/naxus-lang/naxus)のコンパイル時間、生成プログラムの速度とメモリ使用量を測定します。測定対象のソース、サンプル、ランタイムは指定したコンパイラから読み込みます。このリポジトリに測定用の入力、比較対象の他言語実装、判定基準、レポート生成をまとめています。
 
 [フロントエンド共通試験](benchmarks/frontend/README.md)は専用の依存関係とタスクを使用します。
