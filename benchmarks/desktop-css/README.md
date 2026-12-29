@@ -48,3 +48,22 @@ python3 -B benchmarks/desktop-css/run.py
 入力欄に「京」を確定し、⌘A で全選択、⌘C でコピー、⌘X で切り取ります。空欄で 3 件、⌘Z で「京」と 2 件、⌘Shift＋Z で空欄と 3 件、⌘V で「京」と 2 件に戻ることを確認します。未確定文字がある間は「編集」メニューの 6 操作を無効にします。Ctrl キーの割り当ては変更しません。
 
 自動検査は試験窓を前面に出します。⌘A、⌘Z、⌘Shift＋Z は合成キーイベントをメニューに渡します。⌘C、⌘X、⌘V はキーの割り当てと配送先を調べ、専用ペーストボードで選択文字の書き出し、選択の削除、読み込みを検査します。通常のクリップボードを使う一連の操作は実機で確認します。
+
+## M32.3.3 ファイル検索と左右の入力欄
+
+[共通のテンプレート](split/split.html) と [CSS](split/split.css) を使います。[SplitComponent](split/split-component.nx) が二つのファイル名の絞り込み、クリア、左右それぞれの文字列更新を行います。一覧は固定データで、ファイルの読み書きは行いません。
+
+Apple Silicon Mac で上記の開発 SDK とコンパイラを指定し、リポジトリ直下で実行します。出力先は毎回新しくします。
+
+~~~sh
+out="$(mktemp -d)/split"
+python3 -B benchmarks/desktop-css/split.py build "$out"
+python3 -B benchmarks/desktop-css/split.py desktop "$out"
+python3 -B benchmarks/desktop-css/split.py web "$out"
+~~~
+
+1. `build` は Desktop と Web を Debug・Release で通常ビルドします。Desktop では CSS 11 件と HTML 2 件を一つずつ変更し、`check` と Release ビルドが示すファイル・行・列・理由、直前の実行ファイルの保持、修復後のビルドを照合します。さらに生成した LLVM IR をそのまま二つの観測用ホストとリンクし、[窓を使わない検査](../desktop-layout/split-core.m)を実行します。フォントの計測値だけを与え、AppKit・Metal・QuartzCore はリンクしません。
+2. `desktop` は WindowServer と Metal を使える環境で[非表示の試験窓](../desktop-layout/split.m)を使います。標準部品と段階 4 の独自表示を別プロセスで実行します。幅 800 → 320 → 224 → 128 → 320 → 800 pt、二度目の 320 pt では高さを 54 pt にします。1 倍と 2 倍を試験窓から接続側へ渡します。[矩形の照合](../desktop-city/geometry.h) と[フォーカス・編集](../desktop-focus/split.h)に加え、独自表示では描画面の寸法とクリアボタンの背景画素が可視範囲を越えないことを確認します。実画面間の移動、前面のキー操作、実機 IME、VoiceOver の読み上げは含みません。
+3. `web` は既存のブラウザ試験を利用し、ローカルの一時ポートと専用プロファイルで headless Chrome を起動します。`CHROME` で実行ファイルを指定できます。Web は [index.html](split/index.html) の link から同じ CSS を読みます。[試験操作](split.js)は初期値、左右の編集、検索「日本語」→「なし」→ クリア、行の再利用、フォーカス、クリック先、等幅と間隔を検査します。アプリの生成 JS には追記しません。
+
+通常ビルドの手動確認には `"$out/native/out/release/split"` を使います。観測用ホストは通常の実行ファイルにリンクしません。都市検索の試験と前面操作の確認は別に実行します。

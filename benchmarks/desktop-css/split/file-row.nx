@@ -1,0 +1,4 @@
+struct FileRow {
+  id: int;
+  name: string;
+}

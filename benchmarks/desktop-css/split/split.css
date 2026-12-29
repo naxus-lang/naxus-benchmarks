@@ -1,0 +1,10 @@
+.flex { display: flex; }
+.flex-row { flex-direction: row; }
+.flex-1 { flex: 1; }
+div { padding: 8px; gap: 8px; }
+.caption { width: 48px; height: 32px; flex-shrink: 0; font-size: 15px; }
+input { min-width: 120px; height: 32px; font-size: 16px; font-family: system-ui; color: #182134; }
+.query { min-width: 60px; background-color: #eef5ff; }
+.clear { width: 80px; height: 32px; flex-shrink: 0; color: white; background-color: #2563eb; }
+.left { background-color: #fff7e5; }
+.right { background-color: #e5fff7; }

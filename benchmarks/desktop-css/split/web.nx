@@ -1,0 +1,11 @@
+import { BrowserApplication } from '@naxus/browser/browser-application';
+import { SplitComponent } from './split-component.nx';
+
+class App {
+  constructor(private ui: BrowserApplication) {}
+
+  run() {
+    this.ui.mount<SplitComponent>("split");
+    return 0.0;
+  }
+}

@@ -1,0 +1,42 @@
+import { FileRow } from './file-row.nx';
+
+@Component({
+  selector: "app-split",
+  templateUrl: "./split.html",
+  styleUrl: "./split.css"
+})
+class SplitComponent {
+  query: string = "";
+  files: List<FileRow> = new List<FileRow> {};
+  left: string = "左";
+  right: string = "右";
+
+  onInit(): void {
+    this.clear();
+  }
+
+  clear(): void {
+    this.search("");
+  }
+
+  search(value: string): void {
+    this.query = value;
+    let rows = new List<FileRow> {};
+    if ("main.nx".contains(value)) {
+      rows.add(new FileRow { id: 1, name: "main.nx" });
+    }
+    let title = "日本語の編集と検索結果の表示位置を確認するための長いファイル名.txt";
+    if (title.contains(value)) {
+      rows.add(new FileRow { id: 2, name: title });
+    }
+    this.files = rows;
+  }
+
+  writeLeft(value: string): void {
+    this.left = value;
+  }
+
+  writeRight(value: string): void {
+    this.right = value;
+  }
+}

@@ -1,0 +1,11 @@
+import { DesktopApplication } from '@naxus/desktop/desktop-application';
+import { SplitComponent } from './split-component.nx';
+
+class App {
+  constructor(private ui: DesktopApplication) {}
+
+  run() {
+    this.ui.mount<SplitComponent>();
+    return 0.0;
+  }
+}

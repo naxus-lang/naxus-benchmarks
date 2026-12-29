@@ -1,0 +1,14 @@
+<div class="flex flex-row bar">
+  <p class="caption">検索</p>
+  <input class="flex-1 query" #term [value]="query" (input)="search(term.value)">
+  <button type="button" class="clear" (click)="clear()">クリア</button>
+</div>
+<ul>
+  @for (file of files; track file.id) {
+    <li>{{ file.name }}</li>
+  }
+</ul>
+<div class="flex flex-row panes">
+  <input class="flex-1 left" #first [value]="left" (input)="writeLeft(first.value)">
+  <input class="flex-1 right" #second [value]="right" (input)="writeRight(second.value)">
+</div>
