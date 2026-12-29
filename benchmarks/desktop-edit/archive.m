@@ -34,6 +34,31 @@
           CHECK(found);
           [editor setMarkedText:@"あ" selectedRange:NSMakeRange(1, 0) replacementRange:implicit];
           CHECK(editor.hasMarkedText);
+          if (custom) {
+            [editor doCommandBySelector:@selector(cancelOperation:)];
+            CHECK(!editor.hasMarkedText && [field.stringValue isEqual:@"京"]);
+            [editor setMarkedText:@"仮" selectedRange:NSMakeRange(1, 0)
+                 replacementRange:NSMakeRange(0, 1)];
+            [editor doCommandBySelector:@selector(cancelOperation:)];
+            CHECK(!editor.hasMarkedText && [field.stringValue isEqual:@"京"]);
+            [editor doCommandBySelector:@selector(moveToEndOfLine:)];
+            [editor doCommandBySelector:@selector(moveLeftAndModifySelection:)];
+            CHECK(NSEqualRanges(editor.selectedRange, NSMakeRange(0, 1)));
+            [editor setMarkedText:@"おおさか" selectedRange:NSMakeRange(4, 0)
+                 replacementRange:implicit];
+            [editor doCommandBySelector:@selector(cancelOperation:)];
+            CHECK(!editor.hasMarkedText && [field.stringValue isEqual:@"京"] &&
+                  NSEqualRanges(editor.selectedRange, NSMakeRange(0, 1)));
+            [editor setMarkedText:@"おおさか" selectedRange:NSMakeRange(4, 0)
+                 replacementRange:implicit];
+            [editor setMarkedText:@"" selectedRange:NSMakeRange(0, 0) replacementRange:implicit];
+            CHECK(!editor.hasMarkedText && !field.stringValue.length);
+            [editor doCommandBySelector:@selector(undo:)];
+            CHECK([field.stringValue isEqual:@"京"] &&
+                  NSEqualRanges(editor.selectedRange, NSMakeRange(0, 1)));
+            [editor setMarkedText:@"あ" selectedRange:NSMakeRange(1, 0) replacementRange:implicit];
+            CHECK(editor.hasMarkedText);
+          }
           [window performClose:nil];
           CHECK(!field.window && !field.target && !field.stringValue.length);
           puts("PASS SDK archive");

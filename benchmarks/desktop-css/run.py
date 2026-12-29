@@ -49,7 +49,8 @@ def main():
         layout = out / ('layout-' + opt)
         run('/usr/bin/clang', '-fobjc-arc', '-fmodules', f'-fmodules-cache-path={out}/modules',
             '-Wall', '-Wextra', '-Werror', '-O'+opt, '-I', sdk / 'runtime',
-            HERE / 'layout.m', '-o', layout, cwd=out)
+            HERE / 'layout.m', sdk / 'lib' / ('libnaxus_desktop_debug.a' if opt == '0' else 'libnaxus_desktop.a'),
+            '-o', layout, cwd=out)
         deps = run('otool', '-L', layout, cwd=out)
         assert not any(framework in deps for framework in ('AppKit', 'Metal', 'QuartzCore'))
         print('O' + opt, run(layout, cwd=out).strip(), flush=True)

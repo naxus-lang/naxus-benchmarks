@@ -62,7 +62,9 @@ import { SearchInputComponent }""")
     for name in ('main.nx', 'naxus.toml', 'index.html'):
         shutil.copyfile(SOURCE / name, web / name)
     replace(web / 'main.nx', 'return 0.0;', 'this.ui.unmount("absent"); return 0.0;')
-    assert common(web) == common(native) and len(common(web)) == 10
+    expected = set(common(SOURCE)) | {'features/search/search-summary-component.nx',
+                                     'features/search/search-summary.html'}
+    assert set(common(web)) == expected and common(web) == common(native)
     for sheet in folder.glob('*.css'):
         assert digest(sheet) == digest(web / 'features/search' / sheet.name)
     return native, web

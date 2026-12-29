@@ -78,6 +78,7 @@ def main():
     print(sdk, run(cli, '--version', cwd=out), state['digest'](compiler), flush=True)
     native, web = state['example'](out)
     run(compiler, 'compile', 'main.nx', '-o', out / 'desktop.ll', cwd=native)
+    cases = []
     for profile, flags in [('debug', []), ('release', ['--release'])]:
         for folder in (native, web):
             run(cli, 'check', cwd=folder)
@@ -87,7 +88,11 @@ def main():
         expected = samples['settled']
         assert samples['composing'] == ['おおさか', 2]
         archive_check(out, profile)
-        for mode in ('standard', 'custom'):
+        cases.append((profile, expected))
+    # Only the custom control requires an active key window. Keep both
+    # profiles of the other clients observable if activation times out.
+    for mode in ('standard', 'custom'):
+        for profile, expected in cases:
             driver = build(out, profile, mode)
             log = run(driver, cwd=out, env=dict(os.environ, NX_UI_PAINT_STAGE='4' if mode == 'custom' else '3'))
             driver.with_suffix('.log').write_text(log)

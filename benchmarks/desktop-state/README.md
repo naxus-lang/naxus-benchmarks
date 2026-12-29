@@ -15,7 +15,7 @@ python3 -B benchmarks/desktop-state/run.py
 
 ## 比較する動作
 
-[従来の都市検索](../desktop-city/README.md)を一時領域にコピーして [入力欄](search-input.html) と [件数表示](search-summary.html) を親の直下に並べます。宣言の import とテンプレートの並びを逆にして初期化順を検査します。二つの子はそれぞれ value 入力と searched 出力を持ちます。入力欄の value は検索語、件数表示の value は件数です。[件数表示の子](search-summary-component.nx)は検索語を、入力欄の子は件数を同じ Store から購読します。検索処理は元の SearchState に残します。Web と Desktop で .nx と .html の 10 ファイルと CSS 2 ファイルを照合します。
+[従来の都市検索](../desktop-city/README.md)を一時領域にコピーして [入力欄](search-input.html) と [件数表示](search-summary.html) を親の直下に並べます。宣言の import とテンプレートの並びを逆にして初期化順を検査します。二つの子はそれぞれ value 入力と searched 出力を持ちます。入力欄の value は検索語、件数表示の value は件数です。[件数表示の子](search-summary-component.nx)は検索語を、入力欄の子は件数を同じ Store から購読します。検索処理は元の SearchState に残します。Web と Desktop で .nx と .html の 11 ファイルと CSS 2 ファイルを照合します。
 
 [Chrome の記録](history.js)と [AppKit の記録](probe.m)で初期化、入力直後と反映後、子からの検索、個別の解除と再接続、親のクリア、更新予約中の終了を比較します。子の切断と再接続には試験から内部処理を呼び出します。利用者向けの動的な表示切替はありません。同じ型の子の重複は Desktop の check と build --release で後のタグ位置に診断が出て生成が止まることを確認します。
 

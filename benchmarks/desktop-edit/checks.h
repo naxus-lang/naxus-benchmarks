@@ -116,6 +116,15 @@ static void checkEditor(NXScreen *s, NXLineInput *e) {
   mark(e, @"おおさか");
   [e doCommandBySelector:@selector(cancelOperation:)];
   [s flush];
+  CHECK([e.stringValue isEqual:@"京"] && !e.hasMarkedText &&
+        e.row.buffer.anchor == 1 && e.row.buffer.cursor == 0 &&
+        !e.row.buffer.past.count && actions == before + 6 &&
+        part(s, 2, @"検索結果 2 件"));
+  // An explicit cancellation restores the selection. A single-line
+  // client can also receive a replacement with an empty string.
+  mark(e, @"おおさか");
+  mark(e, @"");
+  [s flush];
   CHECK(!e.stringValue.length && actions == before + 7 &&
         part(s, 2, @"検索結果 3 件"));
   [e undo:nil];

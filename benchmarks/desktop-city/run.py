@@ -38,7 +38,11 @@ def prepare(folder):
     shutil.copyfile(SOURCE / 'desktop-main.nx', folder / 'main.nx')
     manifest = (SOURCE / 'naxus.toml').read_text().replace('target = "js"\n', '')
     (folder / 'naxus.toml').write_text(manifest)
-    assert len(common(folder)) == 8 and common(folder) == common(SOURCE)
+    features = common(folder)
+    assert set(features) == {f'features/search/{name}' for name in (
+        'city.nx', 'search-component.nx', 'search-input-component.nx', 'search-input.html',
+        'search-model.nx', 'search-scope.nx', 'search-state.nx', 'search.html', 'set-query.nx')}
+    assert features == common(SOURCE)
 
 
 def negatives(sdk, out):
@@ -175,7 +179,8 @@ def main():
         tree = out / f'tree-{profile}'
         run('/usr/bin/clang', '-fobjc-arc', '-fmodules', f'-fmodules-cache-path={out}/modules',
             '-Wall', '-Wextra', '-Werror', '-O'+opt, '-I', sdk / 'runtime',
-            HERE / 'tree.m', '-o', tree, cwd=out)
+            HERE / 'tree.m', sdk / 'lib' / ('libnaxus_desktop_debug.a' if opt == '0' else 'libnaxus_desktop.a'),
+            '-o', tree, cwd=out)
         deps = run('otool', '-L', tree, cwd=out)
         assert not any(framework in deps for framework in ('AppKit', 'Metal', 'QuartzCore'))
         print(profile, run(tree, cwd=out).strip(), flush=True)
