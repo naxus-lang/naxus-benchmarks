@@ -1,0 +1,4 @@
+import { RequestPermit } from '@naxus/http/request-io';
+class App {
+  run() { console.log("ok"); return 0.0; }
+}

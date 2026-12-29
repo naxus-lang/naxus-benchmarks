@@ -3,6 +3,7 @@ import argparse
 from collections import Counter
 import json
 import platform
+import re
 import shutil
 from pathlib import Path
 from statistics import median
@@ -17,6 +18,7 @@ from report import compare
 from sdk import Driver
 
 NATIVE = ("plain", "file", "import", "dead", "used")
+PACKAGE = ("plain", "permit", "dead", "response")
 WEB = ("A02", "U1", "U2", "U3")
 LABELS = ("baseline", "target")
 
@@ -33,6 +35,9 @@ def prepare(path, name):
         return
     path.mkdir()
     (path / "naxus.toml").write_text('name = "probe"\nversion = "0.1.0"\nentry = "main.nx"\n')
+    if name in ("permit", "response"):
+        shutil.copy(HERE / "unused" / (name + ".nx"), path / "main.nx")
+        return
     if name != "plain":
         shutil.copy(HERE / "unused" / "optional-feature.nx", path)
     source = ""
@@ -63,11 +68,30 @@ def scripts(product):
             for p in sorted(product.parent.rglob("*")) if p.suffix in (".js", ".mjs") and p.is_file()}
 
 
-def sample(driver, work, name):
+def syntax_counts(output, count):
+    row = re.search(rb"^syntax reused (\d+) parsed (\d+)$", output, re.M)
+    shared = re.search(rb"^syntax shared (\d+)$", output, re.M)
+    if not row:
+        raise ValueError(f"missing syntax counts: {output!r}")
+    reused, parsed = map(int, row.groups())
+    sdk = int(shared[1]) if shared else 0
+    if reused + parsed != count or sdk > reused:
+        raise ValueError(f"inconsistent syntax counts for {count} inputs: {output!r}")
+    return dict(reused=reused, parsed=parsed, sdk=sdk)
+
+
+def sample(driver, work, name, probe=False):
     web = name in WEB
     product = work / "out/release" / ("main.mjs" if web else "probe")
     metrics = {}
     details = {}
+    if probe:
+        packages = driver.sdk / "packages"
+        lines = subprocess.check_output([driver.sdk / "bin/naxus-compiler", "sources",
+                                         work / "main.nx", packages], cwd=work, env=driver.env,
+                                        text=True, timeout=120).splitlines()
+        details["sources"] = [str(Path(p).relative_to(packages if Path(p).is_relative_to(packages) else work))
+                              for p in lines]
     for phase in ("build", "hit", "edit"):
         if phase == "edit":
             if web:
@@ -81,9 +105,17 @@ def sample(driver, work, name):
             if source.count(old) != 1:
                 raise ValueError(f"{name}: edit no longer matches {path}")
             entry.write_text(source.replace(old, new))
-        timing, result = measure([driver.binary, "build", "--release"], work, driver.env, 120)
+        command = [driver.binary, "build", "--release"]
+        if probe:
+            command.append("--explain-cache")
+        timing, result = measure(command, work, driver.env, 120)
         if result[0]:
             raise RuntimeError(f"{name} {phase}: {result!r}")
+        if probe:
+            cache = work / ".naxus/cache/self"
+            details[phase] = dict(**syntax_counts(result[1], len(lines)),
+                                  syntax_bytes=(cache / "syntax").stat().st_size,
+                                  ir=digest(cache / "main.ll"), executable=digest(product))
         metrics[phase + "_ms"] = timing["ms"]
         if phase == "build":
             metrics["compiler_rss_bytes"] = timing["rss_bytes"]
@@ -117,7 +149,7 @@ def checks(data):
             for stage in ("build", "hit", "edit"):
                 if target[name]["details"][stage] != target["A02"]["details"][stage]:
                     rows.append([name, f"{stage} JS differs from A02", 0, 1, "REVIEW"])
-    for name in NATIVE:
+    for name in dict.fromkeys(NATIVE + PACKAGE):
         if name in target:
             for lib in target[name]["details"]["libraries"]:
                 if Path(lib).name.startswith("libpq."):
@@ -134,7 +166,7 @@ def execute(args):
             "rules": json.loads((HERE / "thresholds.json").read_text()), "inputs": {}}
     for label, driver in zip(LABELS, drivers):
         data[label] = {"sdk": driver.info, "compiler": digest(driver.sdk / "bin/naxus-compiler"), "cases": {}}
-    names = {"native": NATIVE, "web": WEB, "all": NATIVE + WEB}[args.suite]
+    names = {"native": NATIVE, "web": WEB, "all": NATIVE + WEB, "package": PACKAGE}[args.suite]
     with TemporaryDirectory(prefix="naxus-unused-") as folder:
         root = Path(folder).resolve()
         for name in names:
@@ -159,6 +191,20 @@ def execute(args):
             paired(drivers, args.runs, run)
             for label, driver in zip(LABELS, drivers):
                 data[label]["cases"][name] = {"samples": dict(driver.samples), "details": details[label]}
+                if args.suite == "package":
+                    # Keep explanation, hashing and the separate source listing out of the timed pairs.
+                    trace = shutil.copytree(source, root / f"{name}-trace")
+                    _, record = sample(driver, trace, name, probe=True)
+                    details[label].update(record)
+                    shutil.rmtree(trace)
+            if args.suite == "package":
+                before, after = (details[label] for label in LABELS)
+                if before["sources"] != after["sources"]:
+                    raise ValueError(f"{name}: source closure changed")
+                for phase in ("build", "hit", "edit"):
+                    for key in ("ir", "executable"):
+                        if before[phase][key] != after[phase][key]:
+                            raise ValueError(f"{name} {phase}: {key} changed")
             print(name, "build_ms", *(round(median(d.samples["build_ms"]), 3) for d in drivers), flush=True)
     data["summary"] = checks(data)
     data["counts"] = dict(Counter(row[-1] for row in data["summary"]))
@@ -171,7 +217,7 @@ def main():
     baseline = parser.add_mutually_exclusive_group(required=True)
     baseline.add_argument("--baseline-sdk", type=Path)
     baseline.add_argument("--calibrate", action="store_true", help="measure the same SDK on both sides")
-    parser.add_argument("--suite", choices=("native", "web", "all"), default="all")
+    parser.add_argument("--suite", choices=("native", "web", "all", "package"), default="all")
     parser.add_argument("--runs", type=int, default=11)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--strict", action="store_true")

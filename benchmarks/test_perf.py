@@ -29,6 +29,15 @@ from report import compare, markdown, verdict
 
 
 class UnusedFeatureRegression(unittest.TestCase):
+    def test_package_probe_accounts_for_all_sources(self):
+        self.assertEqual(unused.syntax_counts(b"syntax reused 0 parsed 2\n", 2),
+                         dict(reused=0, parsed=2, sdk=0))
+        self.assertEqual(unused.syntax_counts(b"syntax reused 10 parsed 1\nsyntax shared 9\n", 11),
+                         dict(reused=10, parsed=1, sdk=9))
+        for row in (b"syntax skipped", b"syntax reused 9 parsed 1", b"syntax reused 10 parsed 1\nsyntax shared 11"):
+            with self.assertRaises(ValueError):
+                unused.syntax_counts(row, 11)
+
     def reports(self):
         native = {"samples": {"build_ms": [20] * 7, "process_ms": [4] * 7,
                               "runtime_rss_bytes": [65536] * 7, "executable_bytes": [512]},

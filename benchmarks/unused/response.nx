@@ -1,0 +1,8 @@
+import { HttpResponse } from '@naxus/http';
+class App {
+  run() {
+    let response = new HttpResponse { status: 200.0, body: "ok", contentType: "" };
+    console.log(response.body);
+    return 0.0;
+  }
+}

@@ -50,6 +50,17 @@ mise run perf-unused -- --sdk "$after" --calibrate --runs 11 --out noise.json
 - Web は各段階で生成 JS を比較し、U1・U2 が A02 と一致しなければ REVIEW とします。無変更で出力が変化した場合や、指定の編集が反映されない場合は停止します。ブラウザの実行時間やメモリはこの試験では測りません。
 - [共通の判定方法](#判定方法)に従い、同じ入力の版間差だけを判定します。各組の値、中央値、SDK と入力のハッシュ、判定を JSON に保存します。`summary` の各行は入力、指標、基準値、対象値、判定の順です。`--strict` で REVIEW があれば保存後に終了コード 2 を返します。RECHECK は組数を増やして再測定します。
 
+### パッケージの構文解析と保存量
+
+```sh
+mise run perf-unused -- --suite package --baseline-sdk "$previous" --sdk "$sdk" \
+  --runs 41 --strict --out "$report"
+```
+
+`package` は Native の 4 例を同条件で比較します。`plain` は import なし、`permit` は未使用の `RequestPermit`、`dead` は到達しない `OptionalFeature.connect`、`response` は生成した `HttpResponse` の本文を出力します。既定の比較対象は変わりません。
+
+計時とは別に、同じ入力で `sources` が列挙するソースの一覧を `details.sources` に記録します。これは依存をたどった結果で、OS の読み込み回数を表しません。各段階で `--explain-cache` の復元数、解析数、復元のうち SDK との共有数、アプリの `syntax` のバイト数、IR と実行ファイルの SHA-256 を保存します。一覧と件数が合わない場合や、版間で一覧、IR、実行ファイルに差がある場合は停止します。
+
 ## ビルド済み SDK の比較
 
 `perf-sdk` は実行ファイルと SDK を直接指定します。入力はコンパイラの
