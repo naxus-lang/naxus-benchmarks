@@ -10,6 +10,20 @@ python3 -B benchmarks/desktop-city/run.py --manual
 NX_UI_PAINT_STAGE=4 python3 -B benchmarks/desktop-city/run.py --manual
 ```
 
+## Web 比較用の SDK
+
+都市検索、共有 Store、フォーカス、独自入力、CSS の比較では、Desktop を通常の開発 SDK でビルドします。比較元の Web 例は旧 `target = "js"` と手動マウントを使うため、[課題 #122](https://github.com/naxus-lang/naxus-docs/issues/122) 以降は Web の検査・生成だけに同じ版の試験専用 SDK を使います。アプリの画面登録と通常の SDK の受付条件は変更しません。
+
+既定では、各試験が出力先に比較用 SDK を作ります。複数の試験で再利用する場合は次のように一度だけ作成します。出力先には開発 SDK の外にある未作成のパスを指定します。試験は両方のチェックサムと、ツールを除く SDK の内容が一致することを確認します。
+
+```sh
+export NAXUS_COMPILER="$PWD/../naxus/compiler"
+export NAXUS_COMPARISON_SDK="$(mktemp -d)/comparison"
+python3 -B "$NAXUS_COMPILER/scripts/bootstrap/build-comparison.py" "$NAXUS_SDK" "$NAXUS_COMPARISON_SDK"
+```
+
+## 自動試験と手動起動
+
 自動試験は同じ生成コードで標準表示、背景と固定ラベル、結果行まで、ボタンまで、単一行入力までの順に照合します。手動起動では未指定または 0 が標準表示、1・2・3 で順に描画範囲が広がります。段階 3 ではボタンの操作も独自の経路に移ります。段階 4 で [独自の単一行入力](../desktop-edit/README.md) を使います。段階 3・4 の各 15 回の開閉で編集欄の残存数を比較し、段階 4 では行、編集状態、描画器と保持した帯の解放も確認します。
 
 - [ボタンの操作](events.h) では試験窓に合成イベントを送り、ホバー、押下、範囲外の解放、再進入、Escape、窓の非アクティブ化、キーの反復と重複した解放、Tab と Shift＋Tab、変換中の作動抑止を検査します。システム設定は変更しません。

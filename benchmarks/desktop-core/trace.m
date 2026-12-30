@@ -32,7 +32,7 @@ static id change(id scope, id value) {
 
 static void sample(NXEditBuffer *b, int changes) {
   puts(b.text.UTF8String);
-  printf("%lld\n%lld\n%lu\n%d\n", b.state.anchor, b.state.cursor,
+  printf("%d\n%d\n%lu\n%d\n", b.state.anchor, b.state.cursor,
          (unsigned long)b.past.count, changes);
 }
 

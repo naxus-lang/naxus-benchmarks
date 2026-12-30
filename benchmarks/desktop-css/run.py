@@ -7,7 +7,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'desktop-city'))
-from run import SOURCE, digest, prepare, run
+from run import SOURCE, comparison_sdk, digest, prepare, project, run
 
 
 def measured_example(folder):
@@ -126,8 +126,9 @@ def main():
     for name in ('main.nx', 'naxus.toml'):
         shutil.copyfile(SOURCE / name, web / name)
     (web / 'features/search' / css.name).write_text('button:hover { display: grid; }')
-    run(cli, 'check', cwd=web)
-    run(cli, 'build', '--release', cwd=web)
+    comparison = comparison_sdk(sdk, out)
+    project(comparison, web, 'check')
+    project(comparison, web, 'build', '--release')
     assert (web / 'out/release/main.mjs').exists()
     print('PASS Web accepts browser CSS', flush=True)
     for variant in ('search-input', 'resize', 'column', 'clip', 'fit', 'forced', 'scroll', 'measure'):

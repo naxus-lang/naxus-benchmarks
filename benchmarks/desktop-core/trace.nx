@@ -16,7 +16,7 @@ class App {
     this.subscriptions.add(entries, 1, 1);
     this.subscriptions.add(entries, 2, 2);
     this.subscriptions.add(entries, 3, 3);
-    let after = 0;
+    let after: i64 = 0;
     for (let i = this.subscriptions.next(entries, after, 3); i >= 0; i = this.subscriptions.next(entries, after, 3)) {
       after = entries[i].token;
       console.log(after);

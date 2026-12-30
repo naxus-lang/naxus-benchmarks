@@ -11,7 +11,7 @@ from threading import Thread
 HERE = Path(__file__).resolve().parent
 SOURCE = HERE / 'split'
 sys.path.insert(0, str(HERE.parent / 'desktop-city'))
-from run import COMPILER, digest, run
+from run import COMPILER, comparison_sdk, digest, project, run
 
 PROFILES = (('debug', [], '0', '_debug'), ('release', ['--release'], '2', ''))
 
@@ -83,10 +83,11 @@ def build(out):
     native, web = out / 'native', out / 'web'
     prepare(native)
     prepare(web, True)
-    for root in (native, web):
-        run(cli, 'check', cwd=root)
+    comparison = comparison_sdk(sdk, out)
+    for tool, root in ((sdk, native), (comparison, web)):
+        project(tool, root, 'check')
         for profile, flags, _, _ in PROFILES:
-            run(cli, 'build', *flags, cwd=root)
+            project(tool, root, 'build', *flags)
             target = 'split' if root == native else 'main.mjs'
             print('PASS', root.name, profile, digest(root / 'out' / profile / target))
     negatives(cli, native)

@@ -8,6 +8,8 @@ export NAXUS_COMPILER="$PWD/../naxus/compiler"
 python3 -B benchmarks/desktop-edit/run.py
 ~~~
 
+[Web 比較用の SDK](../desktop-city/README.md#web-比較用の-sdk) を試験内で作成します。`--build-only` では Web、Desktop と SDK 単体・標準入力・独自入力の検査プログラムを Debug・Release でビルドします。Chrome の実行、窓を開く操作と入力の照合は引数なしで行います。
+
 [試験](run.py) が最初に出力するフォルダに、次の実行ファイルと記録が残ります。Chrome は一時プロファイルとループバックの自動割当ポートを使います。
 
 - manual-release が独自入力、native/out/release/store-search が通常ビルドの標準版です。両方とも検索語を標準出力に書きます。試験用の文字列だけを使ってください。

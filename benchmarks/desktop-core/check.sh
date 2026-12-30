@@ -49,9 +49,12 @@ for mode in debug release; do
   awk 'NR>1 && $1 != "/usr/lib/libSystem.B.dylib" {exit 1} END{if (NR!=2) exit 1}' "$out/$mode.deps"
   # Rows read by the adapter are private to these builds. Keep this in
   # sync with NXDeclarationRow, NXChangeRow and NXSelectionRow.
-  grep -Fq '%row.Declaration = type { ptr, i64 }' "$module.ll"
-  grep -Fq '%row.Change = type { ptr, i64, i64, i64, i64, i64, i64, double }' "$module.ll"
-  grep -Fq '%row.Selection = type { i64, i64, i64, i64, i64, i64, double }' "$module.ll"
+  grep -Fq '%row.Declaration = type { ptr, i32 }' "$module.ll"
+  grep -Fq '%row.Change = type { ptr, i32, i32, i32, i32, i32, i32, double }' "$module.ll"
+  grep -Fq '%row.Selection = type { i32, i32, i32, i32, i32, i32, double }' "$module.ll"
+  # Mount generations and subscription tokens must survive the int width change.
+  grep -Fq '%row.Mount = type { i32, i32, i64, i32, i32 }' "$module.ll"
+  grep -Fq '%row.Subscription = type { i32, i64 }' "$module.ll"
   grep -Fq 'call i1 @ReactivePolicy.deliver$.boolean.boolean.boolean(' "$module.ll"
   "$product" > "$out/$mode.common"
   /usr/bin/clang -O"$opt" -fmodules -fobjc-arc -fmodules-cache-path="$out/modules" \

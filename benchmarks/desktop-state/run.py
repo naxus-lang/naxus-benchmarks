@@ -13,7 +13,7 @@ from threading import Thread
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'desktop-city'))
-from run import COMPILER, SOURCE, common, digest, prepare, run
+from run import COMPILER, SOURCE, build_pair, common, comparison_sdk, digest, prepare, run
 
 
 def replace(file, old, new):
@@ -147,14 +147,13 @@ def main():
     print(run(cli, '--version', cwd=out), digest(compiler))
     native, web = example(out)
     negative(sdk, out, native)
+    probe = comparison_sdk(sdk, out)
     module = out / 'desktop.ll'
     run(compiler, 'compile', 'main.nx', '-o', module, cwd=native)
     last = None
     for profile, opt in [('debug', '0'), ('release', '2')]:
         flags = [] if opt == '0' else ['--release']
-        for folder in (native, web):
-            run(cli, 'check', cwd=folder)
-            run(cli, 'build', *flags, cwd=folder)
+        build_pair(sdk, probe, native, web, *flags)
         if '--build-only' in sys.argv:
             continue
         oracle = browser(web, profile)

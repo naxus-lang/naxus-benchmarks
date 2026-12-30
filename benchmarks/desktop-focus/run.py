@@ -45,9 +45,8 @@ def main():
     cli = sdk / 'bin/naxus'
     print(run(cli, '--version', cwd=out), state['digest'](compiler), flush=True)
     native, web = example(out)
-    for case in (native, web):
-        run(cli, 'check', cwd=case)
-        run(cli, 'build', '--release', cwd=case)
+    comparison = state['comparison_sdk'](sdk, out)
+    state['build_pair'](sdk, comparison, native, web, '--release')
     module = out / 'desktop.ll'
     run(compiler, 'compile', 'main.nx', '-o', module, cwd=native)
     if '--build-only' in sys.argv:

@@ -8,6 +8,8 @@ export NAXUS_COMPILER="$PWD/../naxus/compiler"
 python3 -B benchmarks/desktop-state/run.py
 ~~~
 
+旧ブラウザー例の対照に限り [Web 比較用の SDK](../desktop-city/README.md#web-比較用の-sdk) を自動作成または再利用します。
+
 [実行手順](run.py)の先頭に専用出力先が表示されます。--build-only では GUI を開かずに診断とビルドを行います。手動確認には出力先の native/out/release/store-search を起動します。元の都市検索と同様に試験語が標準出力に出ます。
 
 - 「京で検索」を押すと、入力欄と検索語は「京」、一覧は東京と京都の 2 件になります。「大阪で検索」で入力欄も大阪に変わり、1 件になります。

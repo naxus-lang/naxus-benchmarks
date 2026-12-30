@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 
 from web import history
@@ -32,6 +33,50 @@ def run(*args, cwd, ok=True, timeout=40, env=None):
     return log
 
 
+def comparison_sdk(sdk, out):
+    """The legacy BrowserApplication fixture requires the private JS driver."""
+    existing = os.getenv('NAXUS_COMPARISON_SDK')
+    if existing:
+        probe = Path(existing)
+        if not probe.is_absolute() or probe.resolve().is_relative_to(sdk.resolve()):
+            raise ValueError('NAXUS_COMPARISON_SDK must be an absolute path outside NAXUS_SDK')
+    else:
+        probe = out / 'comparison-sdk'
+        run(sys.executable, '-B', COMPILER / 'scripts/bootstrap/build-comparison.py',
+            sdk, probe, cwd=out, timeout=900)
+    run('shasum', '-a', '256', '--check', '--quiet', 'SHA256SUMS', cwd=probe)
+
+    # build-comparison.py rebuilds five executables and their two version files.
+    def inputs(root):
+        files = {}
+        for line in (root / 'SHA256SUMS').read_text().splitlines():
+            sha, name = line.split(maxsplit=1)
+            files[name] = sha
+        for tool, version in (('naxus-editor', 'v2'), ('naxus-daemon', 'v1')):
+            marker = f'lib/{tool}-{version}'
+            assert (root / marker).read_text().strip() == files['bin/' + tool]
+            del files[marker]
+        for tool in ('naxus', 'naxus-compiler', 'naxus-pm', 'naxus-editor', 'naxus-daemon'):
+            del files['bin/' + tool]
+        return files
+
+    assert inputs(probe) == inputs(sdk), 'comparison SDK does not match the development SDK'
+    print('Web comparison', probe, digest(probe / 'bin/naxus-compiler'), flush=True)
+    return probe
+
+
+def project(sdk, folder, *args, ok=True):
+    return run(sdk / 'bin/naxus', *args, cwd=folder, ok=ok, env=dict(os.environ, NAXUS_SDK=str(sdk)))
+
+
+def build_pair(sdk, probe, native, web, *flags):
+    rejected = project(sdk, web, 'check', ok=False)
+    assert 'NX2601 unsupported application target js' in rejected, rejected
+    for tool, folder in ((sdk, native), (probe, web)):
+        project(tool, folder, 'check')
+        project(tool, folder, 'build', *flags)
+
+
 def prepare(folder):
     folder.mkdir()
     shutil.copytree(SOURCE / 'features', folder / 'features', ignore=shutil.ignore_patterns('*.js'))
@@ -45,7 +90,7 @@ def prepare(folder):
     assert features == common(SOURCE)
 
 
-def negatives(sdk, out):
+def negatives(sdk, probe, out):
     cli = sdk / 'bin/naxus'
     # A user's class of the same name must still use normal native codegen
     # and the normal cache, including on its second build.
@@ -100,8 +145,8 @@ class App {
             shutil.copytree(case / 'features', web / 'features')
             for source in ('main.nx', 'naxus.toml'):
                 shutil.copyfile(SOURCE / source, web / source)
-            error = run(cli, 'check', cwd=web, ok=False)
-            assert error == run(cli, 'build', '--release', cwd=web, ok=False)
+            error = project(probe, web, 'check', ok=False)
+            assert error == project(probe, web, 'build', '--release', ok=False)
             assert error.replace(str(web), str(case)) == log, (error, log)
             assert not (web / 'out/release/main.mjs').exists()
             (web / 'diagnostic.log').write_text(error)
@@ -158,10 +203,16 @@ def main():
     if args.manual:
         subprocess.run([exe], cwd=folder, check=True)
         return
-    negatives(sdk, out)
+    probe = comparison_sdk(sdk, out)
+    negatives(sdk, probe, out)
     if args.diagnostics:
         return
-    oracle = history(COMPILER, sdk, out)
+    # store_browser invokes the CLI in subprocesses that inherit this variable.
+    os.environ['NAXUS_SDK'] = str(probe)
+    try:
+        oracle = history(COMPILER, probe, out)
+    finally:
+        os.environ['NAXUS_SDK'] = str(sdk)
     assert common(out / 'shared') == common(folder)
     module = out / 'desktop.ll'
     run(sdk / 'bin/naxus-compiler', 'compile', 'main.nx', '-o', module, cwd=folder)

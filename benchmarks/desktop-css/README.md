@@ -8,6 +8,8 @@ export NAXUS_COMPILER="$PWD/../naxus/compiler"
 python3 -B benchmarks/desktop-css/run.py
 ~~~
 
+この試験と `split.py build` は、旧ブラウザー例の対照に限り [Web 比較用の SDK](../desktop-city/README.md#web-比較用の-sdk) を自動作成または再利用します。
+
 最初に出力先が表示されます。GUI を開かずに検査・ビルドだけを行う場合は --build-only を指定します。自動試験中はキー操作を避けてください。手動確認には出力先の search-input（初回）、resize（伸縮）、column（縦方向）、scroll（縦スクロール）、clip（下端の切り抜き）のいずれかを起動します。入力と検索結果は元の都市検索と同様に標準出力に出るため試験用の語だけを使います。
 
 - [指定例](search-input.css) の 1 px は論理 1 pt です。外幅 600 では左右各 16、間隔 8、ボタン幅 100、入力幅 460 になります。340、800、600 と幅を変え、選択・入力実体・購読・クリック範囲を [probe.m](probe.m) で確認します。子の button 規則は親のクリアボタンには適用しません。

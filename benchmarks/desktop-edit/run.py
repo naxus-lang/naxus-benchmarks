@@ -77,18 +77,23 @@ def main():
     cli, compiler = sdk / 'bin/naxus', sdk / 'bin/naxus-compiler'
     print(sdk, run(cli, '--version', cwd=out), state['digest'](compiler), flush=True)
     native, web = state['example'](out)
+    probe = state['comparison_sdk'](sdk, out)
     run(compiler, 'compile', 'main.nx', '-o', out / 'desktop.ll', cwd=native)
     cases = []
     for profile, flags in [('debug', []), ('release', ['--release'])]:
-        for folder in (native, web):
-            run(cli, 'check', cwd=folder)
-            run(cli, 'build', *flags, cwd=folder)
+        state['build_pair'](sdk, probe, native, web, *flags)
+        if '--build-only' in sys.argv:
+            for mode in ('archive', 'standard', 'custom'):
+                print('built', build(out, profile, mode), flush=True)
+            continue
         samples = browser(web, profile)
         (out / (profile + '.json')).write_text(json.dumps(samples, ensure_ascii=False))
         expected = samples['settled']
         assert samples['composing'] == ['おおさか', 2]
         archive_check(out, profile)
         cases.append((profile, expected))
+    if '--build-only' in sys.argv:
+        return
     # Only the custom control requires an active key window. Keep both
     # profiles of the other clients observable if activation times out.
     for mode in ('standard', 'custom'):
