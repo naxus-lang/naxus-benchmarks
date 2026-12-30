@@ -100,7 +100,7 @@ def summarize(runs):
 
 def run(args):
     apps = {}
-    for case in CASES:
+    for case in args.cases:
         def source(path):
             return {str(p.relative_to(path)): p.read_bytes() for p in (path/"src").iterdir()}
         assert source(args.before/case) == source(args.after/case)
@@ -114,7 +114,7 @@ def run(args):
         version = command("Browser.getVersion")["product"]
         discarded = []
         for i in range(args.rounds):
-            order = list(apps) if i % 2 == 0 else list(reversed(apps))
+            order = list(apps) if i % 2 == int(args.reverse) else list(reversed(apps))
             for offset in range(0, len(order), 2):
                 keys = order[offset:offset+2]
                 for attempt in range(10):
@@ -136,7 +136,16 @@ def run(args):
                             assert len(observations) == 30
                         assert not errors and not messages and start == requests, (errors, messages, requests)
                         assert ev("[...document.querySelectorAll('a')].every((a,n)=>a.pathname==='/articles/'+(1+n%100))")
-                        block.append(dict(case=key, round=i, observations=observations))
+                        public = apps[key] / "out/release/.naxus-web/public"
+                        if not public.exists():
+                            public = apps[key] / "out/release"
+                        sample = dict(case=key, round=i, observations=observations,
+                                      modules=[name for _, name, _ in start],
+                                      initialBytes=sum((public / name).stat().st_size for _, name, _ in start))
+                        if args.trace:
+                            sample["stages"] = [{key: data[key] for key in ("inputDelay", "processing", "afterDOM")}
+                                                for status, data in events if status == "ok"]
+                        block.append(sample)
                     elapsed = time.monotonic() - clock
                     skew = time.time() - wall - elapsed
                     if abs(skew) < 1:
@@ -159,6 +168,8 @@ if __name__ == "__main__":
         parser.add_argument(path, type=Path)
     parser.add_argument("--rounds", type=int, default=6)
     parser.add_argument("--trace", action="store_true")
+    parser.add_argument("--cases", choices=CASES, default=CASES, nargs="+")
+    parser.add_argument("--reverse", action="store_true")
     options = parser.parse_args()
     assert __debug__ and not options.output.exists() and options.rounds > 0
     options.output.write_text(json.dumps(run(options), indent=2) + "\n")
