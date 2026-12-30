@@ -79,7 +79,44 @@ static void click(NXScreen *s, NSString *text) {
   [s flush];
 }
 static void exercise(NXScreen *s) {
-  CHECK(s.owners.count == 3 && s.selectors.count == 3 && s.window.visible);
+#ifdef NX_UI_OFFSCREEN
+  CHECK(s.window && !s.window.visible && !NSApp.active);
+#else
+  CHECK(s.window.visible);
+#endif
+  if (getenv("NX_DUPLICATE")) {
+    NSMutableArray<NXPart *> *fields = [NSMutableArray new];
+    for (id key in s.layoutKeys)
+      if ([(NXPart *)s.parts[key] kind] == 4)
+        [fields addObject:s.parts[key]];
+    CHECK(fields.count == 2 && s.owners.count == 4);
+    NXPart *left = fields[0], *right = fields[1];
+    CHECK(left.owner != right.owner && left.control != right.control);
+    CHECK(left.event == right.event && s.outputs.count == 3);
+    NSUInteger active = s.subscriptions.count;
+    [s send:left.event part:left value:@"大阪"];
+    [s flush];
+    CHECK([right.control.stringValue isEqual:@"大阪"]);
+    [s send:NXDetach part:nil value:@(left.owner)];
+    [s send:NXRender part:nil value:nil];
+    CHECK(s.outputs.count == 2 && s.subscriptions.count == active - 1);
+    CHECK(![s.pending containsObject:@(left.owner)] && !left.control.target);
+    CHECK(right.control == find(s, 4, nil).control);
+    [s send:right.event part:right value:@"京"];
+    [s flush];
+    [s send:NXAttach part:nil value:@(left.owner)];
+    [s send:NXRender part:nil value:nil];
+    CHECK(s.outputs.count == 3 && s.subscriptions.count == active);
+    CHECK(![s.owners[@(left.owner)] isEqual:left.generation]);
+    [s send:left.event part:left value:@"stale"];
+    [s flush];
+    CHECK([right.control.stringValue isEqual:@"京"]);
+    [s send:NXClose part:nil value:nil];
+    CHECK(s.closing && !s.owners.count && !s.subscriptions.count);
+    puts("duplicate pass");
+    return;
+  }
+  CHECK(s.owners.count == 3 && s.selectors.count == 3);
   record(s, @"mount");
   for (NSString *word in @[ @"京", @"東京", @"京都", @"京都", @"札幌" ]) {
     edit(s, word);

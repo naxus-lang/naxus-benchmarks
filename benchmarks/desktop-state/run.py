@@ -3,6 +3,7 @@ import contextlib
 import io
 import json
 import os
+import re
 from pathlib import Path
 import runpy
 import shutil
@@ -93,7 +94,7 @@ def browser(web, profile):
     return json.loads(stream.getvalue().splitlines()[0].split(' ', 1)[1])
 
 
-def negative(sdk, out, native):
+def placements(sdk, out, native):
     case = out / 'duplicate'
     shutil.copytree(native, case, ignore=shutil.ignore_patterns('out', '.naxus'))
     page = case / 'features/search/search.html'
@@ -102,11 +103,33 @@ def negative(sdk, out, native):
     lines.insert(3, lines[1])
     page.write_text('\n'.join(lines) + '\n')
     cli = sdk / 'bin/naxus'
-    error = run(cli, 'check', cwd=case, ok=False)
-    assert error == run(cli, 'build', '--release', cwd=case, ok=False)
-    assert 'search.html\n4\n2\nunsupported desktop binding: child' in error, error
-    assert not (case / 'out/release/store-search').exists()
-    print('PASS duplicate child rejected at the second tag', flush=True)
+    # The old negative case now has two placements of SearchInputComponent.
+    run(cli, 'check', cwd=case)
+    module = out / 'duplicate.ll'
+    run(sdk / 'bin/naxus-compiler', 'compile', 'main.nx', '-o', module, cwd=case)
+    ir = module.read_text()
+    renders = re.findall(r'define internal void @render(\d+)\(', ir)
+    assert len(set(renders)) == len(renders) == 3, renders
+    visits = re.findall(r'call i32 @ui_visit\(ptr %c, i32 %owner, i32 (\d+), ptr null, i32 (\d+)\)', ir)
+    assert len(visits) == len({site for site, _ in visits}) == 3, visits
+    assert visits[0][1] == visits[2][1] != visits[1][1], visits
+    for body in re.findall(r'define internal (?:void @render|i1 @prepare)\d+\(.*?\}', ir, re.S):
+        assert not re.search(r'@(malloc|calloc|realloc|naxus_object_new)\(', body)
+    for flags in ([], ['--release']):
+        run(cli, 'build', *flags, cwd=case)
+        profile = 'release' if flags else 'debug'
+        assert (case / 'out' / profile / 'store-search').is_file()
+    # Keep a rejection at the original HTML position in a fresh project.
+    invalid = out / 'unsupported'
+    shutil.copytree(case, invalid, ignore=shutil.ignore_patterns('out', '.naxus'))
+    lines[3] = '<router-outlet></router-outlet>'
+    (invalid / page.relative_to(case)).write_text('\n'.join(lines) + '\n')
+    error = run(cli, 'check', cwd=invalid, ok=False)
+    assert error == run(cli, 'build', '--release', cwd=invalid, ok=False)
+    assert 'search.html\n4\n2\nunsupported desktop binding: element router-outlet' in error, error
+    assert not (invalid / 'out/release/store-search').exists()
+    print('PASS duplicate built, shared definitions and unsupported tag location', flush=True)
+    return module
 
 
 def compare(log, expected):
@@ -146,11 +169,12 @@ def main():
     compiler = sdk / 'bin/naxus-compiler'
     print(run(cli, '--version', cwd=out), digest(compiler))
     native, web = example(out)
-    negative(sdk, out, native)
+    duplicate = placements(sdk, out, native)
     probe = comparison_sdk(sdk, out)
     module = out / 'desktop.ll'
     run(compiler, 'compile', 'main.nx', '-o', module, cwd=native)
     last = None
+    hidden = ['-DNX_UI_OFFSCREEN=1'] if '--offscreen' in sys.argv else []
     for profile, opt in [('debug', '0'), ('release', '2')]:
         flags = [] if opt == '0' else ['--release']
         build_pair(sdk, probe, native, web, *flags)
@@ -164,14 +188,23 @@ def main():
         driver = out / ('probe-' + profile)
         run('/usr/bin/clang', '-fobjc-arc', '-fmodules', f'-fmodules-cache-path={out}/modules',
             '-Wall', '-Wextra', '-Werror', '-Wno-override-module', '-O'+opt,
-            '-I', sdk / 'runtime', HERE / 'probe.m', module,
+            *hidden, '-I', sdk / 'runtime', HERE / 'probe.m', module,
             sdk / 'lib' / ('libnaxus_desktop_debug.a' if opt == '0' else 'libnaxus_desktop.a'),
             '-o', driver, cwd=out)
         for stage in (3, 4):
             log = run(driver, cwd=out, env=dict(os.environ, NX_UI_PAINT_STAGE=str(stage)))
             (out / f'{profile}-{stage}.log').write_text(log)
             compare(log, oracle)
-        print(profile, 'PASS Web and Native, sibling events and teardown', flush=True)
+        driver = out / ('duplicate-' + profile)
+        run('/usr/bin/clang', '-fobjc-arc', '-fmodules', f'-fmodules-cache-path={out}/modules',
+            '-Wall', '-Wextra', '-Werror', '-Wno-override-module', '-O'+opt,
+            '-DNX_UI_OFFSCREEN=1', '-I', sdk / 'runtime', HERE / 'probe.m', duplicate,
+            sdk / 'lib' / ('libnaxus_desktop_debug.a' if opt == '0' else 'libnaxus_desktop.a'),
+            '-o', driver, cwd=out)
+        log = run(driver, cwd=out, env=dict(os.environ, NX_UI_PAINT_STAGE='4', NX_DUPLICATE='1'))
+        (out / f'{profile}-duplicate.log').write_text(log)
+        assert 'duplicate pass' in log, log
+        print(profile, 'PASS Web and Native, duplicate inputs, sibling events and teardown', flush=True)
 
 
 if __name__ == '__main__':
