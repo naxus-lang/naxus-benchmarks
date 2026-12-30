@@ -34,7 +34,7 @@ def prepare(path, name):
         frontend(path, name, "naxus")
         return
     path.mkdir()
-    (path / "naxus.toml").write_text('name = "probe"\nversion = "0.1.0"\nentry = "main.nx"\n')
+    (path / "naxus.toml").write_text('name = "probe"\nversion = "0.1.0"\n')
     if name in ("permit", "response"):
         shutil.copy(HERE / "unused" / (name + ".nx"), path / "main.nx")
         return
