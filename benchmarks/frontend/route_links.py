@@ -57,6 +57,7 @@ CATEGORIES = ("devtools.timeline,blink.user_timing,benchmark,cc,viz,input,latenc
               "graphics.pipeline,disabled-by-default-devtools.timeline.frame")
 EVENTS = {"EventTiming", "Paint", "DrawFrame", "Display::FrameDisplayed",
           "AnimationFrame::Presentation", "AnimationFrame", "PipelineReporter"}
+TRAILING_CLICKS = 1
 
 
 def trace(log, event):
@@ -73,7 +74,9 @@ def trace(log, event):
 def presented(ev, command, log):
     x, y = ev(ARM)
     warm, count = 3, 10
-    for i in range(count + warm):
+    # Give the compositor another frame to report the last measured draw.
+    # Keep the measured interval fixed even if some frames fail to match.
+    for i in range(warm + count + TRAILING_CLICKS):
         if i == warm:
             command("Tracing.start", categories=CATEGORIES, transferMode="ReportEvents", options="record-until-full")
         for kind, buttons in (("mousePressed", 1), ("mouseReleased", 0)):
@@ -83,8 +86,8 @@ def presented(ev, command, log):
     command("Tracing.end")
     LINKS["until"](lambda: command("Runtime.getIsolateId") and "status" in log)
     rows = ev("rows")
-    assert len(rows) == count + warm
-    return pair(dict(log=log, id="route", warm=warm, rows=rows))
+    assert len(rows) == warm + count + TRAILING_CLICKS
+    return pair(dict(log=log, id="route", warm=warm, rows=rows[:warm + count]))
 
 
 def summarize(runs):
@@ -159,6 +162,7 @@ def run(args):
             print("round", i + 1, summarize(runs), flush=True)
     return dict(chrome=version, machine=platform.machine(), os=platform.mac_ver()[0],
                 unit="ms", mode="trusted-presentation" if args.trace else "click-dom",
+                trailingClicks=TRAILING_CLICKS if args.trace else 0,
                 module=hashes, discarded=discarded, runs=runs, summary=summarize(runs))
 
 
