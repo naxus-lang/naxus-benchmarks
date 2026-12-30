@@ -104,3 +104,21 @@ mise run test-frontend-reverse -- firefox
 CLI の open が完了してから対象画面を作成します。計時対象で snapshot を取得すると、その後の Chrome の移動時間に影響する場合があります。中央値・p95 の増加は RECHECK、3巡すべてで時計の分解能以上遅く巡別中央値の範囲が重ならない場合は REVIEW として調査します。NO_SIGNAL でも同等性の証明にはなりません。
 
 Chrome・Firefox の各巡の反復数は NX_REVERSE_REPEATS（既定3）で増やせます。Safari の長い旧版操作は通常と中央入力中の各3組に分け、組ごとにページを読み直します。ウィンドウがフォーカスを失った場合はその走行を除外します。
+
+## 引数付きリンクの更新（#85）
+
+同じコンパイラ試験から変更前後の開発 SDK でそれぞれ Release を生成します。`before` と `after` は空の作業先を指定します。SDK の照合は上記の手順に従います。Chrome は他の計測やビルドと重ねず、計時と呼び出し回数の検査を分けます。
+
+```sh
+test_links="$NAXUS_COMPILER/scripts/bootstrap/test-route-links.py"
+python3 -B "$test_links" "$BASE_SDK" --save before
+python3 -B "$test_links" "$NAXUS_SDK" --save after
+python3 -B benchmarks/frontend/route_links.py before after "$CHROME" dom.json
+python3 -B benchmarks/frontend/route_links.py before after "$CHROME" presentation.json --trace
+python3 -B "$test_links" "$BASE_SDK" --existing before --chrome "$CHROME" --before
+python3 -B "$test_links" "$NAXUS_SDK" --existing after --chrome "$CHROME"
+```
+
+各ホストが100行を持つ2ホストのうち、片方だけカウンターを更新します。3ルート、320ルートで同じ画面を再利用する場合、異なる320画面を順に試し、6巡で順序を交互に反転します。時計が1秒以上飛んだ組は両側を棄却し、理由を記録して同順で取り直します。
+
+DOM は `click()` の直前から MutationObserver の通知までを各巡10回予熱後に30回測定します。画面提示は各巡3回予熱後に10回、CDP のマウス入力を送り、Chrome のトレースで [単一画面の計測](single_presentation.py) と同じ照合を使います。提示を対応付けられなかった操作は失敗として数えます。出力には各試行、中央値、p95、失敗数と配信した入口 JS の SHA-256 が含まれます。
