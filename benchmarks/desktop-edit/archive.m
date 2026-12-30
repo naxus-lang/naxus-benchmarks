@@ -14,8 +14,10 @@
       dispatch_async(dispatch_get_main_queue(), ^{
         NSWindow *window = nil;
         for (NSWindow *candidate in NSApp.windows)
-          if ([candidate.title isEqual:@"Naxus"] && candidate.visible)
+          if ([candidate.title isEqual:@"store-search"] && candidate.visible) {
+            CHECK(!window);
             window = candidate;
+          }
         NSControl *field = (id)window.initialFirstResponder;
         CHECK(field && [window makeFirstResponder:field]);
         BOOL custom = getenv("NX_UI_PAINT_STAGE") != NULL;

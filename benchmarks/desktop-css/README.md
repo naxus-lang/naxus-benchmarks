@@ -55,6 +55,8 @@ python3 -B benchmarks/desktop-css/run.py
 
 [共通のテンプレート](split/split.html) と [CSS](split/split.css) を使います。[SplitComponent](split/split-component.nx) が二つのファイル名の絞り込み、クリア、左右それぞれの文字列更新を行います。一覧は固定データで、ファイルの読み書きは行いません。
 
+Desktop は [main.nx](split/main.nx) の `@DesktopApplication` で画面を登録し、`DesktopHost.open()` で起動します。窓を使わない検査でも、描画前にパッケージ名 `split` とウィンドウの既定値が渡ることを確認します。Web の比較では [web.nx](split/web.nx) を専用の出力先の `main.nx` に置きます。
+
 Apple Silicon Mac で上記の開発 SDK とコンパイラを指定し、リポジトリ直下で実行します。出力先は毎回新しくします。
 
 ~~~sh

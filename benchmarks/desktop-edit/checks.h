@@ -87,8 +87,6 @@ static void checkEditor(NXScreen *s, NXLineInput *e) {
   key(e, @"v", 9);
   [s flush];
   CHECK([e.stringValue isEqual:@"京"] && actions == before + 4);
-  [e.clipboard releaseGlobally];
-  e.clipboard = nil;
   [part(s, 5, @"検索条件をクリア").control performClick:nil];
   [s flush];
   [e undo:nil];
@@ -171,9 +169,13 @@ static void checkEditor(NXScreen *s, NXLineInput *e) {
   CHECK(e.row.buffer.scroll > 0);
   before = actions;
   mark(e, @"おおさか");
+  NSInteger writes = e.clipboard.changeCount;
   [e doCommandBySelector:@selector(insertTab:)];
   [e undo:nil];
   [e cut:nil];
+  CHECK(e.clipboard.changeCount == writes);
+  [e.clipboard releaseGlobally];
+  e.clipboard = nil;
   CHECK(e.hasMarkedText && e.window.firstResponder == e && actions == before);
   for (int width = 360; width <= 560; width += 200) {
     [s.window setContentSize:NSMakeSize(width, 460)];

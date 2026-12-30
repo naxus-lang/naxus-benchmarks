@@ -2,6 +2,19 @@
 // Only the input font measurements are synthetic.
 #import "naxus_ui_renderer.h"
 #include "../desktop-city/check.h"
+#include <string.h>
+
+// Observe DesktopHost.open() at the window boundary without linking AppKit.
+static _Bool configured;
+void ui_window(const char *packageName, const NaxusString *title, _Bool named,
+               int32_t width, int32_t height, int32_t minWidth, int32_t minHeight,
+               int32_t maxWidth, int32_t maxHeight, _Bool resizable, _Bool fullscreen) {
+  (void)title;
+  CHECK(!configured && !named && !strcmp(packageName, "split"));
+  CHECK(width == 460 && height == 460 && resizable && !fullscreen);
+  CHECK(!minWidth && !minHeight && !maxWidth && !maxHeight);
+  configured = 1;
+}
 
 static void render(NXTree *tree, NXEntry entry) {
   [tree.pending removeAllObjects];
@@ -20,6 +33,7 @@ static void change(NXTree *tree, NXEntry entry, NXElement *field, NSString *text
 
 int ui_run(NXEntry entry) {
   @autoreleasepool {
+    CHECK(configured);
     NXTree *tree = [NXTree new];
     CHECK(!entry(tree, NXMount, nil));
     render(tree, entry);
