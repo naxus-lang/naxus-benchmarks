@@ -2,9 +2,13 @@
 from run import COMPILER, HERE, SDK, run
 from pathlib import Path
 import shutil
-import sys
+import argparse
 
-out = Path(sys.argv[1]).resolve()
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("out", type=Path)
+parser.add_argument("--build-only", action="store_true", help="link probes without sending any input")
+args = parser.parse_args()
+out = args.out.resolve()
 out.mkdir(parents=True)
 failed = False
 for mode, flags in [('debug', []), ('release', ['--release'])]:
@@ -12,9 +16,11 @@ for mode, flags in [('debug', []), ('release', ['--release'])]:
     shutil.copytree(COMPILER / 'examples/text-editor', folder,
                     ignore=shutil.ignore_patterns('out', '.naxus', 'documents'))
     (folder / 'documents').mkdir()
-    run('clang', '-Wall', '-Wextra', '-Werror', '-fmodules', '-fobjc-arc',
+    run('/usr/bin/clang', '-Wall', '-Wextra', '-Werror', '-fmodules', '-fobjc-arc',
         '-c', HERE / 'ime.m', '-o', 'ime.o', cwd=folder)
     run(SDK / 'bin/naxus', 'build', *flags, '--link', 'ime.o', cwd=folder)
+    if args.build_only:
+        continue
     try:
         log = run(folder / 'out' / mode / 'text-editor', cwd=folder)
     except RuntimeError as error:
