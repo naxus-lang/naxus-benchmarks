@@ -1,8 +1,9 @@
 // Optional measurement object. Use the app's actual window and event loop.
 @import AppKit;
 @import QuartzCore;
-#include "../desktop-city/check.h"
+#include "editor.h"
 #include <time.h>
+#include <unistd.h>
 
 static __weak id owner, layout, graphics, directory;
 static __weak id sidebar, canvas, bands;
@@ -23,52 +24,33 @@ static void display(NSWindow *window) {
   [CATransaction flush];
 }
 
-// The document loop sleeps in nextEventMatchingMask. Wake it after each command.
-static void wake(void) {
-  [NSApp postEvent:[NSEvent otherEventWithType:NSEventTypeApplicationDefined
-                                      location:NSZeroPoint modifierFlags:0 timestamp:0
-                                  windowNumber:0 context:nil subtype:0 data1:0 data2:0]
-           atStart:YES];
-}
-
-static void fileRoundTrip(id controller, NSWindow *window, id editor) {
-  id rows = [controller valueForKey:@"rows"];
-  id renderer = [rows valueForKey:@"graphics"];
-  CHECK([renderer valueForKeyPath:@"layer.contents"]);
-  CHECK([[renderer valueForKey:@"completed"] unsignedIntegerValue] > 0);
-  void (^openFile)(NSString *) = [rows valueForKey:@"openFile"];
-  openFile(@"00.txt");
-  wake();
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
-    CHECK([[editor valueForKey:@"string"] isEqual:@"京都\n大阪"]);
-    NSButton *button = [controller valueForKey:@"primary"];
-    CHECK([button sendAction:button.action to:button.target]);
-    CHECK([controller valueForKey:@"floating"]);
-    [editor insertText:@"東京" replacementRange:NSMakeRange(0, 2)];
-    CHECK([button sendAction:button.action to:button.target]);
-    CHECK(![controller valueForKey:@"floating"] && window.documentEdited);
-    NSMenuItem *save = [[NSMenuItem alloc] initWithTitle:@"保存" action:NULL keyEquivalent:@""];
-    save.tag = 2;
-    CHECK([NSApp sendAction:@selector(request:) to:controller from:save]);
-    wake();
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
-      CHECK(!window.documentEdited);
-      CHECK([[NSString stringWithContentsOfFile:@"documents/00.txt" encoding:NSUTF8StringEncoding
-                                         error:NULL] isEqual:@"東京\n大阪"]);
-      completed = YES;
-      [window performClose:nil];
-      wake();
-    });
-  });
+static void fileRoundTrip(id controller, NSWindow *window) {
+  click(controller, @"次へ");
+  CHECK(part(controller, 5, @"04.txt") && !part(controller, 5, @"00.txt"));
+  click(controller, @"前へ");
+  click(controller, @"00.txt");
+  id item = part(controller, 4, nil);
+  CHECK([[item valueForKeyPath:@"control.stringValue"] isEqual:@"京都\n大阪"]);
+  id editor = moveEditor(item, window);
+  [editor insertText:@"東京" replacementRange:NSMakeRange(0, 2)];
+  flushScreen(controller);
+  NSControl *joined = moveEditor(item, window);
+  CHECK([joined.stringValue isEqual:@"東京\n大阪"]);
+  statusIs(controller, @"未保存");
+  click(controller, @"保存");
+  statusIs(controller, @"保存しました");
+  CHECK([[NSString stringWithContentsOfFile:@"documents/00.txt" encoding:NSUTF8StringEncoding
+                                     error:NULL] isEqual:@"東京\n大阪"]);
+  completed = YES;
+  [window performClose:nil];
 }
 
 static void exercise(void) {
-  BOOL memo = [NSApp.delegate isKindOfClass:NSClassFromString(@"NXDocumentWindow")];
-  id app = NSApp.delegate;
-  id controller = memo ? app : [[app valueForKey:@"screens"] firstObject];
+  BOOL memo = getenv("EXPECT_MEMO") != NULL;
+  id controller = screen();
   NSWindow *window = [controller valueForKey:@"window"];
   CHECK(window.visible);
-  if (memo && ![[controller valueForKey:@"received"] integerValue]) {
+  if (memo && !part(controller, 5, @"00.txt")) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
       exercise();
     });
@@ -76,8 +58,10 @@ static void exercise(void) {
   }
   display(window);
   printf("ready %llu\n", now());
+  if (!getenv("NX_MEASURE"))
+    printf("verified pid=%d window=%ld\n", getpid(), (long)window.windowNumber);
   owner = controller;
-  NSView *field = memo ? [controller valueForKey:@"editor"] : window.initialFirstResponder;
+  NSView *field = memo ? [part(controller, 4, nil) valueForKey:@"control"] : window.initialFirstResponder;
   CHECK(field && [window makeFirstResponder:field]);
   BOOL custom = [field isKindOfClass:NSClassFromString(@"NXEditorControl")];
   CHECK(custom == (getenv("EXPECT_CUSTOM") != NULL));
@@ -87,13 +71,17 @@ static void exercise(void) {
     CHECK(layout && graphics);
   }
   if (memo) {
-    sidebar = [controller valueForKeyPath:@"rows.graphics"];
-    CHECK(sidebar && [sidebar valueForKeyPath:@"layer.contents"]);
-    directory = [controller valueForKey:@"directory"];
-    CHECK(directory && [[[controller valueForKey:@"rows"] valueForKey:@"names"] count] == 48);
+    NSArray *watches = [controller valueForKey:@"directories"];
+    CHECK(watches.count == 1);
+    directory = [watches.firstObject valueForKey:@"directory"];
+    CHECK(directory && [[watches.firstObject valueForKey:@"last"] count] == 48);
+    sidebar = [part(controller, 5, @"00.txt") valueForKey:@"control"];
+    CHECK(sidebar && part(controller, 5, @"03.txt") && !part(controller, 5, @"04.txt"));
   }
   if (custom) {
-    canvas = memo ? sidebar : [controller valueForKeyPath:@"canvas.graphics"];
+    canvas = [controller valueForKeyPath:@"canvas.graphics"];
+    CHECK([canvas valueForKeyPath:@"layer.contents"]);
+    CHECK([[canvas valueForKey:@"completed"] unsignedIntegerValue] > 0);
     bands = [canvas valueForKey:@"retainedBands"];
     CHECK(canvas && bands);
   }
@@ -106,13 +94,12 @@ static void exercise(void) {
       uint64_t start = now();
       [editor insertText:text replacementRange:range];
       uint64_t input = now();
-      if (!memo)
-        [(id)controller flush];
+      flushScreen(controller);
       display(window);
       uint64_t painted = now();
-      CHECK([[field valueForKey:memo ? @"string" : @"stringValue"] isEqual:text]);
+      CHECK([[field valueForKey:@"stringValue"] isEqual:text]);
       if (memo)
-        CHECK(window.documentEdited == (i % 2 == 0));
+        statusIs(controller, i % 2 ? @"変更なし" : @"未保存");
       if (i >= 2)
         printf("edit %llu %llu\n", input - start, painted - start);
     }
@@ -134,13 +121,11 @@ static void exercise(void) {
     }
   }
   if (memo && !getenv("NX_MEASURE")) {
-    fileRoundTrip(controller, window, editor);
+    fileRoundTrip(controller, window);
     return;
   }
   completed = YES;
   [window performClose:nil];
-  if (memo)
-    wake();
 }
 
 @interface SDKObservation : NSObject

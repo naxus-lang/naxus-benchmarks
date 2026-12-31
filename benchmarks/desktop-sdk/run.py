@@ -20,13 +20,22 @@ def run(*args, cwd, env=None):
     return result.stdout + result.stderr
 
 
-def prepare(out):
+def check_desktop(product, cwd):
+    symbols = run('/usr/bin/nm', '-j', product, cwd=cwd).splitlines()
+    assert '_ui_run' in symbols and '_OBJC_CLASS_$_NXTextArea' in symbols, product
+    for name in ('DockTrial', 'makeTrial', 'SDKObservation', 'probe_event', 'nx_desktop_document_',
+                 'NXDocumentInput', 'NXDocumentWindow', 'NXDocumentBrowser', 'nxNewDocumentEditor'):
+        assert not any(name in symbol for symbol in symbols), (product, name)
+    assert 'WebKit' not in run('/usr/bin/otool', '-L', product, cwd=cwd)
+
+
+def prepare(out, build_only):
     out.mkdir(parents=True)
     run('shasum', '-a', '256', '--quiet', '-c', 'SHA256SUMS', cwd=SDK)
     print(run('shasum', '-a', '256', 'bin/naxus-compiler', cwd=SDK))
     flags = ['-fmodules', '-fobjc-arc', '-Wall', '-Wextra', '-Werror', '-O2']
-    run('clang', *flags, HERE / 'launch.m', '-o', 'launch', cwd=out)
-    run('clang', *flags, '-c', HERE / 'observe.m', '-o', 'observe.o', cwd=out)
+    run('/usr/bin/clang', *flags, HERE / 'launch.m', '-o', 'launch', cwd=out)
+    run('/usr/bin/clang', *flags, '-c', HERE / 'observe.m', '-o', 'observe.o', cwd=out)
     for project in ('store', 'store-desktop', 'text-editor'):
         shutil.copytree(COMPILER / 'examples' / project, out / project,
                         ignore=shutil.ignore_patterns('out', '.naxus', 'documents', '*.js'))
@@ -42,16 +51,15 @@ def prepare(out):
             product = folder / 'out' / profile / name
             run(cli, 'build', *release, cwd=folder)
             original = product.read_bytes()
-            symbols = run('nm', product, cwd=folder)
-            assert not any(x in symbols for x in ['DockTrial', 'makeTrial', 'SDKObservation', 'probe_event'])
-            assert ('_nx_desktop_document_new' in symbols) == (name == 'text-editor')
-            assert 'WebKit' not in run('otool', '-L', product, cwd=folder)
+            check_desktop(product, folder)
             # Observe a separate copy, then restore the ordinary build through the CLI.
             run(cli, 'build', *release, '--link', out / 'observe.o', cwd=folder)
-            assert 'SDKObservation' in run('nm', product, cwd=folder)
+            assert 'SDKObservation' in run('/usr/bin/nm', product, cwd=folder)
             shutil.copy2(product, folder / profile)
             run(cli, 'build', *release, cwd=folder)
             assert original == product.read_bytes()
+            if build_only:
+                continue
             for kind in (['standard', 'custom'] if name == 'store-search' else ['custom']):
                 env = environment(project, kind, False)
                 print(name, profile, kind, run(out / 'launch', product, cwd=folder, env=env).strip())
@@ -62,26 +70,27 @@ def prepare(out):
     other = out / 'renamed'
     shutil.copytree(out / 'text-editor', other, ignore=shutil.ignore_patterns('out', '.naxus', 'debug', 'release'))
     (other / 'src').mkdir()
-    for name in ('main.nx', 'transfer.nx'):
-        (other / name).rename(other / 'src' / name)
+    for source in other.iterdir():
+        if source.suffix in ('.nx', '.html', '.css'):
+            source.rename(other / 'src' / source.name)
     manifest = other / 'naxus.toml'
     manifest.write_text(manifest.read_text().replace('text-editor', 'viewer').replace('main.nx', 'src/main.nx'))
     run(cli, 'build', cwd=other)
-    assert '_nx_desktop_document_new' in run('nm', other / 'out/debug/viewer', cwd=other)
+    check_desktop(other / 'out/debug/viewer', other)
     (other / 'src/main.nx').write_text('class App { run() { return 0.0; } }')
     run(cli, 'build', cwd=other)
-    assert 'AppKit' not in run('otool', '-L', other / 'out/debug/viewer', cwd=other)
+    assert 'AppKit' not in run('/usr/bin/otool', '-L', other / 'out/debug/viewer', cwd=other)
     print('PASS renamed project and removal of desktop dependency')
 
 
 def environment(project, kind, measure):
     env = os.environ.copy()
-    for key in ['EXPECT_CUSTOM', 'NX_UI_PAINT_STAGE', 'NX_MEASURE']:
+    for key in ['EXPECT_CUSTOM', 'EXPECT_MEMO', 'NX_UI_PAINT_STAGE', 'NX_MEASURE']:
         env.pop(key, None)
     if kind == 'custom':
-        env.update(EXPECT_CUSTOM='1')
-        if project == 'store-desktop':
-            env.update(NX_UI_PAINT_STAGE='4')
+        env.update(EXPECT_CUSTOM='1', NX_UI_PAINT_STAGE='4')
+    if project == 'text-editor':
+        env.update(EXPECT_MEMO='1')
     if measure:
         env.update(NX_MEASURE='1')
     return env
@@ -107,11 +116,13 @@ def sample(out, project, profile, kind, measure):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('out', type=Path)
-    parser.add_argument('--measure', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--measure', action='store_true')
+    mode.add_argument('--build-only', action='store_true', help='verify builds without launching any GUI')
     args = parser.parse_args()
     out = args.out.resolve()
     if not args.measure:
-        return prepare(out)
+        return prepare(out, args.build_only)
     cases = [('store-desktop', 'standard'), ('store-desktop', 'custom'), ('text-editor', 'custom')]
     results = {project + '-' + kind: [] for project, kind in cases}
     for i in range(11):
